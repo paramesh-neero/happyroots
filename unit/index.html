@@ -16,7 +16,6 @@
 <body>
 <header><img src="../neero-logo.png" alt="NeeR-O logo" width="240"></header>
 <h1>NeeR-O unit information</h1>
-<p>Unit: <span class="unit" id="unit-id">not shown</span></p>
 
 <h2>Contact</h2>
 <p class="contact">
@@ -38,15 +37,5 @@
   &copy; 2026 NeeR-O. All rights reserved.
 </footer>
 
-<script>
-  // The unit ID is the last part of the address, e.g. https://neer-o.com/u/NROP-99901
-  (function () {
-    var parts = window.location.pathname.split('/').filter(Boolean);
-    var last = parts.length ? decodeURIComponent(parts[parts.length - 1]) : '';
-    if (/^nrop-\d{5}$/i.test(last)) {
-      document.getElementById('unit-id').textContent = last.toUpperCase();
-    }
-  })();
-</script>
 </body>
 </html>
