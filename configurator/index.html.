@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan your NeeR-O garden</title>
+<style>
+:root{--g:#2e6b3a;--g2:#4f9a5c;--b:#2bb0e0;--ink:#1b2a22;--mut:#5b6b62;--line:#dfe9e2}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:linear-gradient(180deg,#e6f6f1,#f7fbf8 45%);color:var(--ink);min-height:100vh}
+.wrap{max-width:760px;margin:0 auto;padding:20px}
+.brand{font-weight:800;font-size:1.3rem;color:var(--g);letter-spacing:.5px}
+.progress{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin:14px 0}
+.progress div{height:100%;background:linear-gradient(90deg,var(--b),var(--g));width:0;transition:width .4s}
+.scene{background:#fff;border-radius:18px;padding:24px;box-shadow:0 8px 30px rgba(20,60,40,.08);animation:in .4s ease}
+@keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.hero{font-size:3.2rem;text-align:center;letter-spacing:6px;margin:4px 0 8px}
+h2{margin:6px 0 4px;font-size:1.45rem;color:var(--g)}
+.story{color:var(--mut);margin:0 0 16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:10px}
+.card{border:2px solid var(--line);border-radius:14px;padding:14px 10px;text-align:center;cursor:pointer;background:#fff;transition:.2s;font:inherit;color:inherit}
+.card:hover{border-color:var(--g2);transform:translateY(-2px)}
+.card.on{border-color:var(--g);background:#eef8f1;box-shadow:0 0 0 3px rgba(79,154,92,.18)}
+.ic{font-size:2.2rem;display:block;margin-bottom:4px}
+.card b{display:block}
+.card small{color:var(--mut);display:block;margin-top:2px}
+.q{font-weight:600;margin:18px 0 4px}
+input[type=text],input[type=number],input[type=email],input[type=tel]{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.check{display:flex;gap:10px;align-items:center;margin:8px 0;cursor:pointer}
+.tip{background:#eef8fb;border-left:4px solid var(--b);padding:10px 14px;border-radius:8px;color:#124c5e;margin:14px 0;font-size:.95rem}
+.nav{display:flex;justify-content:space-between;margin-top:24px;gap:12px}
+.btn{background:var(--g);color:#fff;border:0;border-radius:12px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer}
+.ghost{background:#fff;color:var(--g);border:2px solid var(--g)}
+.err{color:#b3261e;min-height:1.3em;margin-top:10px}
+.total{font-size:2rem;font-weight:700;color:var(--g);margin:6px 0}
+.sum{background:#f4faf6;border-radius:14px;padding:6px 16px;margin-top:12px}
+.sum div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.sum div:last-child{border:0}
+.badge{display:inline-block;padding:5px 14px;border-radius:99px;background:var(--g);color:#fff;font-weight:600}
+.pics{display:flex;justify-content:center;gap:14px;font-size:2.4rem;margin:8px 0 2px}
+footer{color:var(--mut);font-size:.85rem;text-align:center;margin:18px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">NeeR-O</div>
+  <div class="progress"><div id="bar"></div></div>
+  <div id="scene" class="scene"></div>
+  <footer>Indicative plan only. The final quotation follows a site survey and our review of your answers.</footer>
+</div>
+
+<script>
+/* ===== PRICE LIST: replace the nulls with your prices (in ₹). Until then the page shows "Price on request". ===== */
+const PRICE = {
+  tiers:{Basic:null,Plus:null,Pro:null},
+  tank:{'30':null,'100':null},
+  addons:{moisture:null,camera:null,fertiliser:null,misting:null},
+  powerArrange:null, backup:null, solar:null, amc:null, appPlan:null, subscription:null
+};
+const POTS_PER_OUTLET = 2;   // placeholder: confirm how many pots one outlet waters
+const API_URL = 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com/request';
+const TIER_LIMITS = [['Basic',4],['Plus',8],['Pro',14]];
+
+const S = {site:null, siteOther:'', space:null, balconies:'', adjacent:null, sqft:'', floor:'', floors:'',
+  op:null, control:null, source:null, sourceOther:'', tank:null, dFirst:null, dLast:null,
+  power:null, dPower:null, powerArrange:null, backup:null, recharge:null, solar:null,
+  pots:'', hi:'', med:'', lo:'', vlo:'', spacing:null, addons:[], addonOther:'',
+  plan:null, amc:false, appPlan:false, name:'', mobile:'', email:'', city:'', pin:'', consent:false};
+let step = 0;
+const STEPS = 9;
+const $ = s => document.querySelector(s);
+
+const SITES = [{v:'Flat',i:'🏢',l:'Flat'},{v:'Villa',i:'🏡',l:'Villa'},{v:'Farmhouse',i:'🌾',l:'Farmhouse'},
+  {v:'Farm',i:'🚜',l:'Farm'},{v:'Greenhouse',i:'🌱',l:'Greenhouse'},{v:'Other',i:'✏️',l:'Other'}];
+
+function cards(key, opts){
+  return '<div class="cards">' + opts.map(o =>
+    `<button type="button" class="card ${String(S[key])===String(o.v)?'on':''}" data-k="${key}" data-v="${o.v}">
+       <span class="ic">${o.i}</span><b>${o.l}</b>${o.s?`<small>${o.s}</small>`:''}</button>`).join('') + '</div>';
+}
+function num(key, label, ph){
+  return `<label class="q">${label}</label><input type="number" min="0" inputmode="numeric" data-b="${key}" value="${S[key]}" placeholder="${ph||''}">`;
+}
+function txt(key, label, ph){
+  return `<label class="q">${label}</label><input type="text" data-b="${key}" value="${S[key]}" placeholder="${ph||''}">`;
+}
+function check(key, label){
+  return `<label class="check"><input type="checkbox" data-c="${key}" ${S[key]?'checked':''}> ${label}</label>`;
+}
+
+function scene(){
+  switch(step){
+  case 0: return `
+    <div class="hero">🏡 🌿 💧 🪴</div>
+    <h2>Let's plan your garden's watering</h2>
+    <p class="story">Every garden tells a different story. Answer a few questions and we'll sketch the NeeR-O setup that suits yours. It takes about five minutes.</p>`;
+  case 1: return `
+    <h2>Where do your plants live?</h2>
+    <p class="story">Tell us about the place, so we know how to reach every plant.</p>
+    <div class="q">Type of site</div>${cards('site', SITES)}
+    ${S.site==='Other'?txt('siteOther','Describe your site','e.g. rooftop terrace'):''}
+    ${S.site==='Flat'?`<div class="q">Where are the plants?</div>${cards('space',[
+        {v:'balcony',i:'🪟',l:'Balconies',s:'Several small spaces'},{v:'garden',i:'🌳',l:'Garden area',s:'One larger area'}])}`:''}
+    ${S.site==='Flat' && S.space==='balcony' ? `
+      ${num('balconies','How many balconies?','e.g. 2')}
+      <div class="q">Are the balconies next to each other?</div>
+      ${cards('adjacent',[{v:'yes',i:'🔗',l:'Yes, adjacent'},{v:'no',i:'↔️',l:'No, separate'}])}` : ''}
+    ${(S.site && S.site!=='Flat') || (S.site==='Flat' && S.space==='garden') ? num('sqft','Garden or growing area (sq ft)','e.g. 400') : ''}
+    <div class="grid2">${num('floor','Your floor','e.g. 3')}${num('floors','Total floors in the building','e.g. 7')}</div>
+    <div class="tip">The floor helps us judge the water pressure at your site.</div>`;
+  case 2: return `
+    <h2>How should it run?</h2>
+    <p class="story">Choose how much of the work you want the system to take on.</p>
+    <div class="q">Operation</div>${cards('op',[
+      {v:'auto',i:'⏱️',l:'Fully automatic',s:'Runs on schedule, no hands-on work'},
+      {v:'semi',i:'🖐️',l:'Semi-automatic',s:'Scheduled, but you fill the tank yourself'}])}
+    <div class="q">How will you control it?</div>${cards('control',[
+      {v:'local',i:'🔘',l:'On the unit',s:'Local switch on the unit'},
+      {v:'web',i:'📶',l:'On-site web page',s:'Same Wi-Fi as the device'},
+      {v:'app',i:'📱',l:'Remote app',s:'Android and iOS, from anywhere'}])}`;
+  case 3: return `
+    <h2>Where does the water come from?</h2>
+    <p class="story">Water is the heart of the system, so let's find the source and measure the run.</p>
+    <div class="q">Water source</div>${cards('source',[
+      {v:'tap',i:'🚰',l:'Water tap'},{v:'tank',i:'🛢️',l:'Storage tank'},{v:'other',i:'💧',l:'Other'}])}
+    ${S.source==='other'?txt('sourceOther','Describe the source'):''}
+    ${S.source==='tank'?`<div class="q">Tank size</div>${cards('tank',[
+      {v:'30',i:'🪣',l:'30 litres'},{v:'100',i:'🛢️',l:'100 litres'},{v:'unsure',i:'❔',l:'Not sure'}])}`:''}
+    <div class="q">How far is the water point or tank from your first plant?</div>${cards('dFirst',[
+      {v:'<5',i:'📏',l:'Under 5 m'},{v:'6-10',i:'📏',l:'6–10 m'},{v:'11-15',i:'📏',l:'11–15 m'},{v:'>15',i:'📏',l:'Over 15 m'}])}
+    <div class="q">How far is the last plant from the first?</div>${cards('dLast',[
+      {v:'<15',i:'🌿',l:'Under 15 m'},{v:'16-20',i:'🌿',l:'16–20 m'},{v:'21-25',i:'🌿',l:'21–25 m'},{v:'>25',i:'🌿',l:'Over 25 m'}])}`;
+  case 4: return `
+    <h2>Is there power for the controller?</h2>
+    <p class="story">The controller and valves need a power point, and a short cable keeps things tidy.</p>
+    <div class="q">Is there a power point at the site?</div>${cards('power',[
+      {v:'yes',i:'⚡',l:'Yes'},{v:'no',i:'🚫',l:'No'}])}
+    ${S.power==='yes'?`<div class="q">Distance from the power point to the controller</div>${cards('dPower',[
+      {v:'<2',i:'🔌',l:'Under 2 m'},{v:'2-5',i:'🔌',l:'2–5 m'},{v:'5-10',i:'🔌',l:'5–10 m'},{v:'>10',i:'🔌',l:'Over 10 m'}])}`:''}
+    ${S.power==='no'?`<div class="q">Who arranges the power point?</div>${cards('powerArrange',[
+      {v:'us',i:'🛠️',l:'Arrange it for me',s:'Quoted separately'},{v:'me',i:'🙋',l:'I will arrange it'}])}`:''}
+    <div class="q">Would you like a backup power option?</div>${cards('backup',[
+      {v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}
+    ${S.backup==='yes'?`<div class="q">Rechargeable backup?</div>${cards('recharge',[{v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}`:''}
+    ${S.backup==='yes' && S.recharge==='yes'?`<div class="q">Solar-powered?</div>${cards('solar',[{v:'yes',i:'☀️',l:'Yes'},{v:'no',i:'➖',l:'No'}])}`:''}`;
+  case 5: return `
+    <h2>Tell us about your plants</h2>
+    <p class="story">Count your pots and how thirsty each group is. We use this to size the system.</p>
+    ${num('pots','Total number of pots','e.g. 12')}
+    <div class="grid2">${num('hi','High water need','0')}${num('med','Medium water need','0')}${num('lo','Low water need','0')}${num('vlo','Very low water need','0')}</div>
+    <div class="tip" id="potcheck">${potCheck()}</div>
+    <div class="q">How far apart are the plants?</div>${cards('spacing',[
+      {v:'<1',i:'🪴',l:'Under 1 m'},{v:'2-4',i:'🪴',l:'2–4 m'},{v:'5-7',i:'🪴',l:'5–7 m'},{v:'>7',i:'🪴',l:'Over 7 m'}])}`;
+  case 6: return `
+    <h2>Anything extra?</h2>
+    <p class="story">Pick any extras that would help your plants.</p>
+    <div class="cards">${[['moisture','📊','Moisture sensors'],['camera','📷','Camera'],['fertiliser','🧪','Water-soluble fertiliser'],['misting','💦','Misting']]
+      .map(([k,i,l])=>`<button type="button" class="card ${S.addons.includes(k)?'on':''}" data-m="${k}"><span class="ic">${i}</span><b>${l}</b></button>`).join('')}</div>
+    ${txt('addonOther','Anything else? (optional)','Describe it')}`;
+  case 7: return `
+    <h2>How would you like to buy?</h2>
+    <p class="story">Choose the plan that suits you. Both include setup support.</p>
+    <div class="q">Plan</div>${cards('plan',[
+      {v:'buy',i:'🛒',l:'One-time purchase',s:'Add the options below if you want'},
+      {v:'sub',i:'🔁',l:'Subscription',s:'Price includes service'}])}
+    ${S.plan==='buy'?`${check('amc','Annual maintenance contract (AMC)')}${check('appPlan','Monthly app plan')}`:''}
+    <div class="tip">Final pricing and terms are confirmed in your quotation by email.</div>`;
+  case 8: return `
+    <h2>Almost there. Who should we send your plan to?</h2>
+    <p class="story">We'll email your quotation to you. We never share your details.</p>
+    ${txt('name','Full name')}
+    <div class="grid2">${txt('mobile','Mobile')}${txt('email','Email')}</div>
+    <div class="grid2">${txt('city','City')}${txt('pin','PIN code')}</div>
+    ${check('consent','I agree to be contacted about my quotation.')}`;
+  case 9: return resultHtml();
+  }
+}
+
+function potCheck(){
+  const total = +S.pots || 0;
+  const sum = (+S.hi||0)+(+S.med||0)+(+S.lo||0)+(+S.vlo||0);
+  if(!total) return 'Enter the total number of pots first.';
+  return sum===total ? `✅ All ${total} pots are counted.` : `⚠️ Your categories add up to ${sum}, but you entered ${total} pots.`;
+}
+
+function tierFor(outlets){
+  for(const [name,limit] of TIER_LIMITS) if(outlets<=limit) return name;
+  return null;
+}
+
+function priceParts(){
+  const items = [];
+  const outlets = Math.ceil((+S.pots||0)/POTS_PER_OUTLET);
+  const tier = tierFor(outlets);
+  if(!tier) return {tier:null, outlets, items:[], pending:true, custom:true};
+  items.push([`${tier} system`, PRICE.tiers[tier]]);
+  if(S.source==='tank' && (S.tank==='30'||S.tank==='100')) items.push([`${S.tank} L tank`, PRICE.tank[S.tank]]);
+  if(S.power==='no' && S.powerArrange==='us') items.push(['Power point arranged by us', PRICE.powerArrange]);
+  if(S.backup==='yes') items.push(['Backup power', PRICE.backup]);
+  if(S.solar==='yes') items.push(['Solar', PRICE.solar]);
+  S.addons.forEach(k => items.push([k[0].toUpperCase()+k.slice(1), PRICE.addons[k]]));
+  if(S.plan==='buy' && S.amc) items.push(['Annual maintenance contract', PRICE.amc]);
+  if(S.plan==='buy' && S.appPlan) items.push(['Monthly app plan', PRICE.appPlan]);
+  if(S.plan==='sub') items.push(['Subscription', PRICE.subscription]);
+  const pending = items.some(([,p]) => p===null || p===undefined);
+  return {tier, outlets, items, pending, custom:false};
+}
+
+function summaryText(){
+  return [
+    `Site: ${S.site}${S.siteOther?' ('+S.siteOther+')':''}`,
+    `Operation: ${S.op} / Control: ${S.control}`,
+    `Water: ${S.source}${S.tank?' '+S.tank+' L':''}, first plant ${S.dFirst} m, last plant ${S.dLast} m`,
+    `Power point: ${S.power}${S.dPower?' ('+S.dPower+' m)':''}`,
+    `Plants: ${S.pots} (High ${S.hi||0}, Medium ${S.med||0}, Low ${S.lo||0}, Very low ${S.vlo||0}), spacing ${S.spacing} m`,
+    `Extras: ${S.addons.join(', ')||'none'}${S.addonOther?' ('+S.addonOther+')':''}`,
+    `Plan: ${S.plan}`
+  ].join('\n');
+}
+
+function resultHtml(){
+  const p = priceParts();
+  const totalTxt = p.custom ? 'Custom quote' : (p.pending ? 'Price on request' :
+    '₹ ' + p.items.reduce((a,[,v])=>a+v,0).toLocaleString('en-IN'));
+  return `
+    <h2>Your garden plan</h2>
+    <p class="story">Based on your answers, this is the NeeR-O system we'd recommend.</p>
+    <div class="pics">${p.custom?'🧩':'🪴 💧 🌿'}</div>
+    <p>${p.custom ? '<span class="badge">Custom system</span>' : `<span class="badge">${p.tier} system · ${p.outlets} outlet${p.outlets>1?'s':''}</span>`}</p>
+    <div class="total">${totalTxt}</div>
+    <div class="sum">${p.items.map(([l,v])=>`<div><span>${l}</span><span>${v==null?'On request':'₹ '+v.toLocaleString('en-IN')}</span></div>`).join('')}</div>
+    <p class="story" style="margin-top:14px">We'll send the detailed quotation to ${S.email||'your email'} after review.</p>
+    <p class="story">Your reference number is <strong>${S.ref}</strong>. Please keep it. If you'd like to share photos of your garden, email them to plans@neer-o.com with this number in the subject line.</p>
+    <div class="nav"><button class="btn ghost" id="restart">Start again</button></div>`;
+}
+
+function validate(){
+  switch(step){
+  case 1:
+    if(!S.site) return 'Please choose a site type.';
+    if(S.site==='Other' && !S.siteOther.trim()) return 'Please describe your site.';
+    if(S.site==='Flat' && !S.space) return 'Please choose balconies or garden.';
+    if(S.site==='Flat' && S.space==='balcony' && (!S.balconies || +S.balconies<1)) return 'Please enter the number of balconies.';
+    if(S.site==='Flat' && S.space==='balcony' && !S.adjacent) return 'Please say whether the balconies are adjacent.';
+    if(((S.site && S.site!=='Flat') || (S.site==='Flat' && S.space==='garden')) && !(+S.sqft>0)) return 'Please enter the area in sq ft.';
+    if(!S.floor || !S.floors) return 'Please enter your floor and total floors.';
+    return '';
+  case 2: return !S.op ? 'Choose an operation type.' : !S.control ? 'Choose how you will control it.' : '';
+  case 3:
+    if(!S.source) return 'Choose a water source.';
+    if(S.source==='other' && !S.sourceOther.trim()) return 'Please describe the source.';
+    if(S.source==='tank' && !S.tank) return 'Choose a tank size.';
+    if(!S.dFirst) return 'Choose the distance to the first plant.';
+    if(!S.dLast) return 'Choose the distance from the first to the last plant.';
+    return '';
+  case 4:
+    if(!S.power) return 'Tell us whether there is a power point.';
+    if(S.power==='yes' && !S.dPower) return 'Choose the distance to the power point.';
+    if(S.power==='no' && !S.powerArrange) return 'Tell us who arranges the power point.';
+    if(!S.backup) return 'Tell us whether you want a backup.';
+    if(S.backup==='yes' && !S.recharge) return 'Tell us whether the backup is rechargeable.';
+    if(S.backup==='yes' && S.recharge==='yes' && !S.solar) return 'Tell us whether you want solar.';
+    return '';
+  case 5:
+    if(!(+S.pots>0)) return 'Enter the total number of pots.';
+    if(potCheck().startsWith('⚠')) return 'Your water-need counts must add up to the total number of pots.';
+    if(!S.spacing) return 'Choose the spacing between plants.';
+    return '';
+  case 7:
+    if(!S.plan) return 'Choose a plan.';
+    return '';
+  case 8:
+    if(!S.name.trim()) return 'Please enter your name.';
+    if(!/^[0-9+ ]{8,15}$/.test(S.mobile)) return 'Please enter a valid mobile number.';
+    if(!/^\S+@\S+\.\S+$/.test(S.email)) return 'Please enter a valid email.';
+    if(!S.city.trim()) return 'Please enter your city.';
+    if(!/^\d{6}$/.test(S.pin)) return 'Please enter a 6-digit PIN code.';
+    if(!S.consent) return 'Please tick the consent box to receive your quotation.';
+    return '';
+  }
+  return '';
+}
+
+function render(){
+  $('#scene').innerHTML = scene() + (step<9 ? `
+    <div class="err" id="err"></div>
+    <div class="nav">
+      ${step>0 ? '<button class="btn ghost" id="back">Back</button>' : '<span></span>'}
+      <button class="btn" id="next">${step===0?"Let's start":step===8?'See my plan':'Next'}</button>
+    </div>` : '');
+  $('#bar').style.width = (step/STEPS*100)+'%';
+  bind();
+}
+
+async function submitRequest(){
+  const btn = $('#next'), err = $('#err');
+  btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
+  try{
+    const res = await fetch(API_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name:S.name.trim(), email:S.email.trim(), consent:S.consent, details:summaryText()})
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok || !data.ref) throw new Error('request failed');
+    S.ref = data.ref;
+    step = 9; render(); window.scrollTo({top:0,behavior:'smooth'});
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'See my plan';
+    err.textContent = 'We could not send your plan just now. Please check your connection and try again.';
+  }
+}
+
+function bind(){
+  const next = $('#next'); if(next) next.onclick = async () => {
+    const e = validate(); if(e){ $('#err').textContent = e; return; }
+    if(step===8){ await submitRequest(); return; }
+    step++; render(); window.scrollTo({top:0,behavior:'smooth'});
+  };
+  const back = $('#back'); if(back) back.onclick = () => { step--; render(); };
+  const re = $('#restart'); if(re) re.onclick = () => { step=0; render(); };
+}
+
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-k]');
+  if(c){
+    S[c.dataset.k] = c.dataset.v;
+    if(c.dataset.k==='site' && c.dataset.v!=='Flat'){ S.space=null; }
+    render(); return;
+  }
+  const m = e.target.closest('[data-m]');
+  if(m){
+    const k = m.dataset.m;
+    S.addons = S.addons.includes(k) ? S.addons.filter(x=>x!==k) : [...S.addons, k];
+    render(); return;
+  }
+});
+document.addEventListener('change', e => {
+  const c = e.target.closest('[data-c]');
+  if(c){ S[c.dataset.c] = c.checked; if(c.dataset.c==='amc'||c.dataset.c==='appPlan'||c.dataset.c==='consent') return; }
+});
+document.addEventListener('input', e => {
+  const b = e.target.closest('[data-b]');
+  if(b){
+    S[b.dataset.b] = b.value;
+    if(['hi','med','lo','vlo','pots'].includes(b.dataset.b)){ const t = $('#potcheck'); if(t) t.textContent = potCheck(); }
+  }
+});
+render();
+</script>
+</body>
+</html>
