@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeeR-O unit · safety and contact</title>
+<meta name="description" content="Safety notes and contact details for your NeeR-O watering unit.">
+<meta name="theme-color" content="#1C4A2A">
+<meta property="og:title" content="NeeR-O unit · safety and contact">
+<meta property="og:description" content="Safety notes and contact details for your NeeR-O watering unit.">
+<meta property="og:image" content="https://neer-o.com/images/pro.webp">
+<link rel="icon" href="../images/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/site.css">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<header class="site-header">
+<a class="brand" href="../" aria-label="NeeR-O home"><img src="../images/logo.png" alt="NeeR-O" width="139" height="52"></a>
+<nav class="nav">
+<a href="../">Home</a>
+<a class="btn btn-primary" href="../#contact">Book a home visit</a>
+</nav>
+</header>
+<main>
+<section class="section" style="padding-top:32px"><div class="wrap stack" style="max-width:880px;gap:32px">
+<div class="unit-head">
+<p class="kicker">Your NeeR-O unit</p>
+<div class="unit-id" id="unit-id">NeeR-O unit</div>
+<p class="lead" id="unit-msg" style="margin-top:0">To add this unit, open the NeeR-O app, tap Add unit and scan the QR code on the unit. Then give it a name you will recognise, such as “Balcony”.</p>
+</div>
+<div class="stack" style="gap:16px">
+<h2>Safety</h2>
+<div class="urgent safety" style="padding:8px 24px">
+<div class="item"><div class="no">1</div><div><h3 style="color:#7A2E10">Sparks, shocks, burning smell, smoke or overheating</h3><p style="color:#5A2410">First press Emergency Stop on the unit or in the app. Watering stops at once and stays stopped, even after power returns. Then switch off the power at the socket. Do not restart until the unit has been checked. If there is smoke or fire, switch off the socket immediately.</p></div></div>
+</div>
+<div class="safety">
+<div class="item"><div class="no">2</div><div><h3>One outlet at a time</h3><p>The unit waters only one outlet at a time.</p></div></div>
+<div class="item"><div class="no">3</div><div><h3>One login at a time</h3><p>Only one app login can be active at a time.</p></div></div>
+<div class="item"><div class="no">4</div><div><h3>Tank units</h3><p>Each time the tank is filled by hand, press Tank fill in the app.</p></div></div>
+<div class="item"><div class="no">5</div><div><h3>Do not tamper</h3><p>Do not open, modify or tamper with the unit. Keep water away from electrical parts. Use only the supplied adapter.</p></div></div>
+<div class="item"><div class="no">6</div><div><h3>Problems</h3><p>Contact us by email or phone, below.</p></div></div>
+</div>
+</div>
+</div></section>
+<section class="section" id="contact" style="padding-top:24px"><div class="wrap">
+<div class="contact">
+<div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:12px">
+<p class="kicker">Contact</p>
+<h2>Need help with your unit?</h2>
+<p>Email or call the NeeR-O team. Please tell us your unit ID, shown at the top of this page.</p>
+</div>
+<div class="links">
+<a href="mailto:hello@neer-o.com">hello@neer-o.com</a>
+<a href="tel:+917899423765">+91 78994 23765</a>
+</div>
+</div>
+</div></section>
+</main>
+<script>
+function neeroShowUnit() {
+  var pat = /^NRO[PTF]-\d{5}$/;
+  var found = null;
+  var parts = location.pathname.split('/').filter(Boolean);
+  var i = parts.indexOf('unit'); if (i < 0) i = parts.indexOf('u');
+  var cands = [];
+  if (i >= 0 && parts[i + 1]) cands.push(parts[i + 1]);
+  var q = new URLSearchParams(location.search).get('id');
+  if (q) cands.push(q);
+  if (location.hash) cands.push(location.hash.slice(1));
+  for (var k = 0; k < cands.length; k++) {
+    var c = decodeURIComponent(cands[k]).trim().toUpperCase();
+    if (pat.test(c)) { found = c; break; }
+  }
+  var el = document.getElementById('unit-id');
+  if (found) { el.textContent = found; document.title = found + ' · NeeR-O unit'; document.getElementById('unit-msg').textContent = 'To add this unit, open the NeeR-O app, tap Add unit and scan the QR code on the unit. Then give it a name you will recognise, such as “Balcony”.'; }
+  else {
+    el.textContent = 'NeeR-O unit';
+    document.getElementById('unit-msg').textContent = 'Scan the QR code on your unit to see its unit ID here. The safety notes below apply to every NeeR-O unit.';
+  }
+}
+neeroShowUnit();
+window.addEventListener('hashchange', neeroShowUnit);
+</script>
+<footer class="site-footer"><div class="wrap">
+<a href="../"><img src="../images/logo.png" alt="NeeR-O" width="96" height="36"></a>
+<div>“Neer” means water. Product pictures are design renders.</div>
+<div>© 2026 NeeR-O. All rights reserved.</div>
+</div></footer>
+</body>
+</html>
