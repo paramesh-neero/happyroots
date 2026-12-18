@@ -18,6 +18,7 @@ h1{color:#2e6b3a;font-size:1.4rem;margin:8px 0 16px}
 .ok{color:#2e6b3a}
 .bad{color:#b3261e}
 [hidden]{display:none!important}
+.sec{margin:18px 0 4px;font-weight:700;color:#5b6b62;font-size:.9rem}
 </style>
 </head>
 <body>
@@ -46,23 +47,40 @@ const CFG = {
 };
 
 // Keys must match the names the configurator reads.
+// Each entry: [label, key]. Keys must match the configurator.
+// Basic / Plus / Pro prices are entered separately for each model.
 const FIELDS = [
+  ['— System price —', null],
   ['Basic system (up to 4 outlets)', 'tier_Basic'],
   ['Plus system (up to 8 outlets)', 'tier_Plus'],
   ['Pro system (up to 14 outlets)', 'tier_Pro'],
+  ['— Tanks —', null],
   ['30 L tank', 'tank_30'],
   ['100 L tank', 'tank_100'],
-  ['Moisture sensors', 'addon_moisture'],
+  ['— Moisture sensors (per model) —', null],
+  ['Moisture sensors: Basic', 'moisture_Basic'],
+  ['Moisture sensors: Plus', 'moisture_Plus'],
+  ['Moisture sensors: Pro', 'moisture_Pro'],
+  ['— Subscription (per model) —', null],
+  ['Subscription: Basic', 'subscription_Basic'],
+  ['Subscription: Plus', 'subscription_Plus'],
+  ['Subscription: Pro', 'subscription_Pro'],
+  ['— Annual maintenance contract (per model) —', null],
+  ['AMC: Basic', 'amc_Basic'],
+  ['AMC: Plus', 'amc_Plus'],
+  ['AMC: Pro', 'amc_Pro'],
+  ['— Other add-ons —', null],
   ['Camera', 'addon_camera'],
   ['Water-soluble fertiliser', 'addon_fertiliser'],
   ['Misting', 'addon_misting'],
   ['Power point arranged by us', 'powerArrange'],
   ['Backup power', 'backup'],
   ['Solar', 'solar'],
-  ['Annual maintenance contract (AMC)', 'amc'],
   ['Monthly app plan', 'appPlan'],
-  ['Subscription', 'subscription'],
-  ['Control cable to next balcony (per run)', 'cableRun']
+  ['— Water tubes —', null],
+  ['Water tube: per metre', 'tube_perMetre'],
+  ['— Control cable —', null],
+  ['Control cable: per metre', 'cable_perMetre']
 ];
 
 const $ = s => document.querySelector(s);
@@ -119,6 +137,7 @@ async function load() {
   const r = await fetch(CFG.api + '/prices');
   const { prices = {} } = await r.json();
   $('#list').innerHTML = FIELDS.map(([label, key]) => {
+    if (key === null) return `<div class="sec">${label}</div>`;
     const v = prices[key] ?? '';
     return `<div class="row">
       <label>${label}</label>
