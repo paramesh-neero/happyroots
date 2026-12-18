@@ -52,12 +52,21 @@ footer{color:var(--mut);font-size:.85rem;text-align:center;margin:18px 0}
 
 <script>
 /* ===== PRICE LIST: replace the nulls with your prices (in ₹). Until then the page shows "Price on request". ===== */
-const PRICE = {
-  tiers:{Basic:null,Plus:null,Pro:null},
-  tank:{'30':null,'100':null},
-  addons:{moisture:null,camera:null,fertiliser:null,misting:null},
-  powerArrange:null, backup:null, solar:null, amc:null, appPlan:null, subscription:null
-};
+// Keys match the price list in the owner's pricing page (stored in AWS).
+const PRICE_API = 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com';
+const MODELS = ['Basic','Plus','Pro'];
+const PRICE = {};
+[...MODELS.flatMap(m => [`tier_${m}`, `moisture_${m}`, `subscription_${m}`, `amc_${m}`]),
+ 'tank_30','tank_100','addon_camera','addon_fertiliser','addon_misting',
+ 'powerArrange','backup','solar','appPlan','cable_perMetre','tube_perMetre'].forEach(k => PRICE[k] = null);
+
+async function loadPrices(){
+  try{
+    const r = await fetch(PRICE_API + '/prices');
+    const {prices = {}} = await r.json();
+    Object.keys(PRICE).forEach(k => { if(prices[k] != null) PRICE[k] = prices[k]; });
+  }catch(e){ /* keep "Price on request" if the list cannot be loaded */ }
+}
 const POTS_PER_OUTLET = 2;   // placeholder: confirm how many pots one outlet waters
 const API_URL = 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com/request';
 const TIER_LIMITS = [['Basic',4],['Plus',8],['Pro',14]];
@@ -66,7 +75,7 @@ const S = {site:null, siteOther:'', space:null, balconies:'', adjacent:null, sqf
   op:null, control:null, source:null, sourceOther:'', tank:null, dFirst:null, dLast:null,
   power:null, dPower:null, powerArrange:null, backup:null, recharge:null, solar:null,
   pots:'', hi:'', med:'', lo:'', vlo:'', spacing:null, addons:[], addonOther:'',
-  plan:null, amc:false, appPlan:false, name:'', mobile:'', email:'', city:'', pin:'', consent:false};
+  direction:null, cableOk:null, cableLength:'', tubeLength:'', plan:null, amc:false, appPlan:false, name:'', mobile:'', email:'', city:'', pin:'', consent:false};
 let step = 0;
 const STEPS = 9;
 const $ = s => document.querySelector(s);
@@ -104,8 +113,14 @@ function scene(){
         {v:'balcony',i:'🪟',l:'Balconies',s:'Several small spaces'},{v:'garden',i:'🌳',l:'Garden area',s:'One larger area'}])}`:''}
     ${S.site==='Flat' && S.space==='balcony' ? `
       ${num('balconies','How many balconies?','e.g. 2')}
-      <div class="q">Are the balconies next to each other?</div>
-      ${cards('adjacent',[{v:'yes',i:'🔗',l:'Yes, adjacent'},{v:'no',i:'↔️',l:'No, separate'}])}` : ''}
+      <div class="q">Are the balconies next to each other? <small>(optional)</small></div>
+      ${cards('adjacent',[{v:'yes',i:'🔗',l:'Yes, adjacent'},{v:'no',i:'↔️',l:'No, separate'}])}
+      ${S.adjacent==='no' ? `<div class="q">Which way do the balconies face?</div>${cards('direction',[
+        {v:'same',i:'➡️',l:'Same direction',s:'Both face the same way'},
+        {v:'opposite',i:'↔️',l:'Opposite directions'}])}` : ''}
+      ${S.adjacent==='no' && S.direction==='same' ? `<div class="q">Could a control cable run outside from the unit to the next balcony?</div>${cards('cableOk',[
+        {v:'yes',i:'🧵',l:'Yes'},{v:'no',i:'🚫',l:'No'}])}
+        ${S.cableOk==='yes' ? num('cableLength','Approximate cable length (metres)','e.g. 6') : ''}` : ''}` : ''}
     ${(S.site && S.site!=='Flat') || (S.site==='Flat' && S.space==='garden') ? num('sqft','Garden or growing area (sq ft)','e.g. 400') : ''}
     <div class="grid2">${num('floor','Your floor','e.g. 3')}${num('floors','Total floors in the building','e.g. 7')}</div>
     <div class="tip">The floor helps us judge the water pressure at your site.</div>`;
@@ -130,7 +145,8 @@ function scene(){
     <div class="q">How far is the water point or tank from your first plant?</div>${cards('dFirst',[
       {v:'<5',i:'📏',l:'Under 5 m'},{v:'6-10',i:'📏',l:'6–10 m'},{v:'11-15',i:'📏',l:'11–15 m'},{v:'>15',i:'📏',l:'Over 15 m'}])}
     <div class="q">How far is the last plant from the first?</div>${cards('dLast',[
-      {v:'<15',i:'🌿',l:'Under 15 m'},{v:'16-20',i:'🌿',l:'16–20 m'},{v:'21-25',i:'🌿',l:'21–25 m'},{v:'>25',i:'🌿',l:'Over 25 m'}])}`;
+      {v:'<15',i:'🌿',l:'Under 15 m'},{v:'16-20',i:'🌿',l:'16–20 m'},{v:'21-25',i:'🌿',l:'21–25 m'},{v:'>25',i:'🌿',l:'Over 25 m'}])}
+    ${num('tubeLength','Total water tube length needed (metres)','e.g. 20')}`;
   case 4: return `
     <h2>Is there power for the controller?</h2>
     <p class="story">The controller and valves need a power point, and a short cable keeps things tidy.</p>
@@ -194,15 +210,25 @@ function priceParts(){
   const outlets = Math.ceil((+S.pots||0)/POTS_PER_OUTLET);
   const tier = tierFor(outlets);
   if(!tier) return {tier:null, outlets, items:[], pending:true, custom:true};
-  items.push([`${tier} system`, PRICE.tiers[tier]]);
-  if(S.source==='tank' && (S.tank==='30'||S.tank==='100')) items.push([`${S.tank} L tank`, PRICE.tank[S.tank]]);
+  items.push([`${tier} system`, PRICE['tier_'+tier]]);
+  if(S.source==='tank' && (S.tank==='30'||S.tank==='100')) items.push([`${S.tank} L tank`, PRICE['tank_'+S.tank]]);
   if(S.power==='no' && S.powerArrange==='us') items.push(['Power point arranged by us', PRICE.powerArrange]);
   if(S.backup==='yes') items.push(['Backup power', PRICE.backup]);
   if(S.solar==='yes') items.push(['Solar', PRICE.solar]);
-  S.addons.forEach(k => items.push([k[0].toUpperCase()+k.slice(1), PRICE.addons[k]]));
-  if(S.plan==='buy' && S.amc) items.push(['Annual maintenance contract', PRICE.amc]);
+  if(S.cableOk==='yes'){
+    const metres = +S.cableLength || 0;
+    const rate = PRICE.cable_perMetre;
+    items.push([`Control cable to next balcony (${metres} m)`, rate == null ? null : metres * rate]);
+  }
+  const tubeMetres = +S.tubeLength || 0;
+  items.push([`Water tube (${tubeMetres} m)`, PRICE.tube_perMetre == null ? null : tubeMetres * PRICE.tube_perMetre]);
+  S.addons.forEach(k => {
+    if(k==='moisture') items.push([`Moisture sensors (${tier})`, PRICE['moisture_'+tier]]);
+    else items.push([k[0].toUpperCase()+k.slice(1), PRICE['addon_'+k]]);
+  });
+  if(S.plan==='buy' && S.amc) items.push([`Annual maintenance contract (${tier})`, PRICE['amc_'+tier]]);
   if(S.plan==='buy' && S.appPlan) items.push(['Monthly app plan', PRICE.appPlan]);
-  if(S.plan==='sub') items.push(['Subscription', PRICE.subscription]);
+  if(S.plan==='sub') items.push([`Subscription (${tier})`, PRICE['subscription_'+tier]]);
   const pending = items.some(([,p]) => p===null || p===undefined);
   return {tier, outlets, items, pending, custom:false};
 }
@@ -211,11 +237,12 @@ function summaryText(){
   return [
     `Site: ${S.site}${S.siteOther?' ('+S.siteOther+')':''}`,
     `Operation: ${S.op} / Control: ${S.control}`,
-    `Water: ${S.source}${S.tank?' '+S.tank+' L':''}, first plant ${S.dFirst} m, last plant ${S.dLast} m`,
+    `Water: ${S.source}${S.tank?' '+S.tank+' L':''}, first plant ${S.dFirst} m, last plant ${S.dLast} m, water tube ${S.tubeLength} m`,
     `Power point: ${S.power}${S.dPower?' ('+S.dPower+' m)':''}`,
     `Plants: ${S.pots} (High ${S.hi||0}, Medium ${S.med||0}, Low ${S.lo||0}, Very low ${S.vlo||0}), spacing ${S.spacing} m`,
     `Extras: ${S.addons.join(', ')||'none'}${S.addonOther?' ('+S.addonOther+')':''}`,
-    `Plan: ${S.plan}`
+    `Plan: ${S.plan}`,
+    `Balconies adjacent: ${S.adjacent||'not answered'}${S.direction?', facing '+S.direction:''}${S.cableOk?', control cable run: '+S.cableOk+(S.cableLength?' ('+S.cableLength+' m)':''):''}`
   ].join('\n');
 }
 
@@ -242,7 +269,9 @@ function validate(){
     if(S.site==='Other' && !S.siteOther.trim()) return 'Please describe your site.';
     if(S.site==='Flat' && !S.space) return 'Please choose balconies or garden.';
     if(S.site==='Flat' && S.space==='balcony' && (!S.balconies || +S.balconies<1)) return 'Please enter the number of balconies.';
-    if(S.site==='Flat' && S.space==='balcony' && !S.adjacent) return 'Please say whether the balconies are adjacent.';
+    if(S.site==='Flat' && S.space==='balcony' && S.adjacent==='no' && !S.direction) return 'Please say which way the balconies face.';
+    if(S.site==='Flat' && S.space==='balcony' && S.direction==='same' && !S.cableOk) return 'Please say whether a control cable can run outside to the next balcony.';
+    if(S.site==='Flat' && S.space==='balcony' && S.cableOk==='yes' && !(+S.cableLength>0)) return 'Please enter the approximate cable length in metres.';
     if(((S.site && S.site!=='Flat') || (S.site==='Flat' && S.space==='garden')) && !(+S.sqft>0)) return 'Please enter the area in sq ft.';
     if(!S.floor || !S.floors) return 'Please enter your floor and total floors.';
     return '';
@@ -253,6 +282,7 @@ function validate(){
     if(S.source==='tank' && !S.tank) return 'Choose a tank size.';
     if(!S.dFirst) return 'Choose the distance to the first plant.';
     if(!S.dLast) return 'Choose the distance from the first to the last plant.';
+    if(!(+S.tubeLength>0)) return 'Please enter the water tube length in metres.';
     return '';
   case 4:
     if(!S.power) return 'Tell us whether there is a power point.';
@@ -327,6 +357,8 @@ document.addEventListener('click', e => {
   if(c){
     S[c.dataset.k] = c.dataset.v;
     if(c.dataset.k==='site' && c.dataset.v!=='Flat'){ S.space=null; }
+    if(c.dataset.k==='adjacent' && c.dataset.v==='yes'){ S.direction=null; S.cableOk=null; }
+    if(c.dataset.k==='direction' && c.dataset.v!=='same'){ S.cableOk=null; }
     render(); return;
   }
   const m = e.target.closest('[data-m]');
@@ -347,6 +379,7 @@ document.addEventListener('input', e => {
     if(['hi','med','lo','vlo','pots'].includes(b.dataset.b)){ const t = $('#potcheck'); if(t) t.textContent = potCheck(); }
   }
 });
+loadPrices();
 render();
 </script>
 </body>
