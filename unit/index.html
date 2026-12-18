@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeeR-O unit information</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 20px; line-height: 1.5; color: #1b1b1b; }
+  h1 { font-size: 1.5rem; margin-bottom: 4px; }
+  h2 { font-size: 1.1rem; margin-top: 24px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+  .unit { font-weight: 600; color: #2e6b3a; }
+  ol li { margin-bottom: 10px; }
+  .contact a { color: #2e6b3a; }
+</style>
+</head>
+<body>
+<header><img src="../neero-logo.png" alt="NeeR-O logo" width="240"></header>
+<h1>NeeR-O unit information</h1>
+<p>Unit: <span class="unit" id="unit-id">not shown</span></p>
+
+<h2>Contact</h2>
+<p class="contact">
+  Email: <a href="mailto:hello@neer-o.com">hello@neer-o.com</a><br>
+  Phone: <a href="tel:+917899423765">7899423765</a>
+</p>
+
+<h2>Safety</h2>
+<ol>
+  <li><strong>Sparks, shocks, burning smell, smoke or overheating:</strong> first press <strong>Emergency Stop</strong> on the unit or in the app. Watering stops at once and stays stopped, even after power returns. Then switch off the power at the socket. Do not restart until the unit has been checked. If there is smoke or fire, switch off the socket immediately.</li>
+  <li><strong>One outlet at a time:</strong> the unit waters only one outlet at a time.</li>
+  <li><strong>One login at a time:</strong> only one app login can be active at a time.</li>
+  <li><strong>Tank units:</strong> each time you fill the tank by hand, press <strong>Tank fill</strong> in the app.</li>
+  <li><strong>Do not tamper:</strong> do not open, modify or tamper with the unit. Keep water away from electrical parts. Use only the supplied adapter.</li>
+  <li><strong>Problems:</strong> contact the email or phone above.</li>
+</ol>
+
+<footer style="margin-top:32px;border-top:1px solid #ddd;padding-top:12px;font-size:0.85rem;color:#555;">
+  &copy; 2026 NeeR-O. All rights reserved.
+</footer>
+
+<script>
+  // The unit ID is the last part of the address, e.g. https://neer-o.com/u/NROP-99901
+  (function () {
+    var parts = window.location.pathname.split('/').filter(Boolean);
+    var last = parts.length ? decodeURIComponent(parts[parts.length - 1]) : '';
+    if (/^nrop-\d{5}$/i.test(last)) {
+      document.getElementById('unit-id').textContent = last.toUpperCase();
+    }
+  })();
+</script>
+</body>
+</html>
