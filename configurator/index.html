@@ -44,7 +44,7 @@ footer{color:var(--mut);font-size:.85rem;text-align:center;margin:18px 0}
 </head>
 <body>
 <div class="wrap">
-  <div class="brand">NeeR-O</div>
+  <div class="brand">NeeR-O <a id="owner-link" href="https://neer-o.com/pricing/" hidden style="font-size:.8rem;font-weight:600;color:var(--mut);margin-left:12px;text-decoration:none">Prices (owner)</a></div>
   <div class="progress"><div id="bar"></div></div>
   <div id="scene" class="scene"></div>
   <footer>Indicative plan only. The final quotation follows a site survey and our review of your answers.</footer>
@@ -379,6 +379,8 @@ document.addEventListener('input', e => {
     if(['hi','med','lo','vlo','pots'].includes(b.dataset.b)){ const t = $('#potcheck'); if(t) t.textContent = potCheck(); }
   }
 });
+// Shown only in the owner's browser (set by the price page after sign-in).
+if(localStorage.getItem('neeroOwner') === '1') document.getElementById('owner-link').hidden = false;
 loadPrices();
 render();
 </script>
