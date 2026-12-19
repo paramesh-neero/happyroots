@@ -196,9 +196,11 @@ async function save() {
   }
 
   $('#who').textContent = claims(idToken).email || '';
+  localStorage.setItem('neeroOwner', '1');
   $('#signed-in').hidden = false;
   $('#logout').onclick = () => {
     sessionStorage.removeItem('idToken');
+    localStorage.removeItem('neeroOwner');
     location.href = CFG.domain + '/logout?' + new URLSearchParams({
       client_id: CFG.clientId,
       logout_uri: CFG.redirect
