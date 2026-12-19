@@ -37,7 +37,7 @@ input[type=text],input[type=number],input[type=email],input[type=tel]{width:100%
 .sum{background:#f4faf6;border-radius:14px;padding:6px 16px;margin-top:12px}
 .sum div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
 .sum div:last-child{border:0}
-.split-head,.split-row{display:grid;grid-template-columns:1.4fr .8fr 1fr 1fr;gap:8px;align-items:center}
+.split-head,.split-row{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:8px;align-items:center}
 .split-head{font-size:.8rem;color:#5b6b61;font-weight:600;margin-top:14px}
 .split-row{margin-top:8px}
 .split-row .sl{font-weight:600;font-size:.95rem}
@@ -53,7 +53,7 @@ footer{color:var(--mut);font-size:.85rem;text-align:center;margin:18px 0}
   <div class="brand">NeeR-O <a id="owner-link" href="https://neer-o.com/pricing/" hidden style="font-size:.8rem;font-weight:600;color:var(--mut);margin-left:12px;text-decoration:none">Prices (owner)</a></div>
   <div class="progress"><div id="bar"></div></div>
   <div id="scene" class="scene"></div>
-  <footer>Indicative plan only. The final quotation follows a site survey and our review of your answers.</footer>
+  <footer><strong>Indicative plan only. The final quotation follows a site survey and our review of your answers.</strong></footer>
 </div>
 
 <script>
@@ -74,12 +74,13 @@ async function loadPrices(){
   }catch(e){ /* keep "Price on request" if the list cannot be loaded */ }
 }
 const API_URL = 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com/request';
-const TIER_LIMITS = [['Basic',4],['Plus',8],['Pro',14]];
+// Hardware by outlet count. Ranges continue for further systems.
+const TIERS = [['Basic',1,6],['Plus',7,10],['Pro',11,16]];
 
 const S = {site:null, siteOther:'', space:null, balconies:'', adjacent:null, sqft:'', floor:'', floors:'',
   op:null, control:null, source:null, sourceOther:'', tank:null, dFirst:null, dLast:null,
   power:null, dPower:null, powerArrange:null, backup:null, recharge:null, solar:null,
-  pots:'', hi:'', med:'', lo:'', adj:{hi:null,med:null,lo:null}, spacing:null, addons:[], addonOther:'',
+  pots:'', hi:'', med:'', lo:'', spacing:null, addons:[], addonOther:'',
   direction:null, cableOk:null, cableLength:'', tubeLength:'', plan:null, amc:false, appPlan:false, name:'', mobile:'', email:'', city:'', pin:'', consent:false};
 let step = 0;
 const STEPS = 9;
@@ -98,44 +99,29 @@ function num(key, label, ph){
 }
 // Pots per outlet for each water need. Fixed by the proposal (rounded up).
 const SPLIT = { hi: 2, med: 3, lo: 4 };
-const MAX_POTS_PER_OUTLET = 4;   // no outlet may serve more than 4 pots
 const CATS = [['hi','High water need'],['med','Medium water need'],['lo','Low water need']];
-function proposed(k){ return Math.ceil((+S[k]||0) / SPLIT[k]); }
-function minOutlets(k){ return Math.ceil((+S[k]||0) / MAX_POTS_PER_OUTLET); }
-function maxOutlets(k){ return +S[k] || 0; }
-function outletCount(k){ return S.adj[k] == null ? proposed(k) : S.adj[k]; }
-function outletsFor(){ return CATS.reduce((n,[k]) => n + outletCount(k), 0); }
+function outletsOf(k){ return Math.ceil((+S[k] || 0) / SPLIT[k]); }
+function outletsFor(){ return CATS.reduce((n,[k]) => n + outletsOf(k), 0); }
 function hardwareText(){
   const n = outletsFor();
   if(!n) return 'Enter your pots first';
-  const tier = tierFor(n);
-  if(!tier) return 'Custom system (more than 14 outlets)';
-  const limit = TIER_LIMITS.find(([t]) => t === tier)[1];
-  return `${tier} (up to ${limit} outlets)`;
+  const t = tierFor(n);
+  if(!t) return `Custom system (more than ${TIERS[TIERS.length-1][2]} outlets)`;
+  const [, lo, hi] = TIERS.find(([name]) => name === t);
+  return `${t} (${lo} to ${hi} outlets)`;
 }
 function splitRow(k, label){
   return `<div class="split-row">
     <div class="sl">${label}</div>
     <input type="number" min="0" inputmode="numeric" data-b="${k}" value="${S[k]}" placeholder="0" aria-label="${label}: number of pots">
-    <input type="number" id="prop-${k}" value="${proposed(k)}" readonly tabindex="-1" class="ro" aria-label="Proposed outlets for ${label}">
-    <input type="number" inputmode="numeric" data-adj="${k}" min="${minOutlets(k)}" max="${maxOutlets(k)}" value="${outletCount(k)}" aria-label="Your outlets for ${label}">
+    <input type="number" id="out-${k}" value="${outletsOf(k)}" readonly tabindex="-1" class="ro" aria-label="Outlets for ${label}">
   </div>`;
-}
-function refreshTotals(){
-  const n = $('#totalOutlets'); if(n) n.textContent = outletsFor();
-  const h = $('#hardware'); if(h) h.textContent = hardwareText();
 }
 function refreshSplit(){
   const t = $('#potcheck'); if(t) t.textContent = potCheck();
-  CATS.forEach(([k]) => {
-    const p = $('#prop-'+k); if(p) p.value = proposed(k);
-    const a = document.querySelector(`[data-adj="${k}"]`);
-    if(a){
-      a.min = minOutlets(k); a.max = maxOutlets(k);
-      if(document.activeElement !== a) a.value = outletCount(k);
-    }
-  });
-  refreshTotals();
+  CATS.forEach(([k]) => { const o = $('#out-'+k); if(o) o.value = outletsOf(k); });
+  const n = $('#totalOutlets'); if(n) n.textContent = outletsFor();
+  const h = $('#hardware'); if(h) h.textContent = hardwareText();
 }
 function txt(key, label, ph){
   return `<label class="q">${label}</label><input type="text" data-b="${key}" value="${S[key]}" placeholder="${ph||''}">`;
@@ -213,9 +199,9 @@ function scene(){
     <p class="story">Type your total number of pots, then count how many fall in each water-need group. Plants in the same group share an outlet.</p>
     ${num('pots','Total number of pots','e.g. 12')}
     <div class="tip" id="potcheck">${potCheck()}</div>
-    <div class="split-head"><span>Water need</span><span>Pots</span><span>Proposed outlets</span><span>Your outlets</span></div>
+    <div class="split-head"><span>Water need</span><span>Pots</span><span>Outlets</span></div>
     ${CATS.map(([k,l]) => splitRow(k,l)).join('')}
-    <div class="tip">Proposed outlets are rounded up: High 2 pots, Medium 3 pots and Low 4 pots per outlet. You can adjust your outlets, but no outlet can serve more than 4 pots.</div>
+    <div class="tip">Outlets are rounded up: High 2 pots, Medium 3 pots and Low 4 pots per outlet.</div>
     <div class="sum">
       <div><span>Total outlets required</span><span id="totalOutlets">${outletsFor()}</span></div>
       <div><span>NeeR-O hardware selected</span><span id="hardware">${hardwareText()}</span></div>
@@ -253,7 +239,7 @@ function potCheck(){
 }
 
 function tierFor(outlets){
-  for(const [name,limit] of TIER_LIMITS) if(outlets<=limit) return name;
+  for(const [name,lo,hi] of TIERS) if(outlets>=lo && outlets<=hi) return name;
   return null;
 }
 
@@ -430,25 +416,8 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const b = e.target.closest('[data-b]');
   if(b){
-    const key = b.dataset.b;
-    S[key] = b.value;
-    if(key === 'pots') S.adj = {hi:null, med:null, lo:null};   // new total: back to proposed
-    else if(SPLIT[key]) S.adj[key] = null;                       // new count: back to proposed
-    if(key === 'pots' || SPLIT[key]) refreshSplit();
-    return;
-  }
-  const a = e.target.closest('[data-adj]');
-  if(a){
-    const k = a.dataset.adj, v = parseInt(a.value, 10);
-    if(Number.isInteger(v) && v >= minOutlets(k) && v <= maxOutlets(k)){ S.adj[k] = v; refreshTotals(); }
-  }
-});
-document.addEventListener('change', e => {
-  const a = e.target.closest('[data-adj]');
-  if(a){
-    const k = a.dataset.adj, v = parseInt(a.value, 10);
-    S.adj[k] = Number.isInteger(v) ? Math.min(Math.max(v, minOutlets(k)), maxOutlets(k)) : null;
-    refreshSplit();
+    S[b.dataset.b] = b.value;
+    if(['hi','med','lo','pots'].includes(b.dataset.b)) refreshSplit();
   }
 });
 // Shown only in the owner's browser (set by the price page after sign-in).
