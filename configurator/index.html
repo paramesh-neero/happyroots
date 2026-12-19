@@ -91,6 +91,20 @@ function cards(key, opts){
 function num(key, label, ph){
   return `<label class="q">${label}</label><input type="number" min="0" inputmode="numeric" data-b="${key}" value="${S[key]}" placeholder="${ph||''}">`;
 }
+// Pots clubbed per outlet for each water need. Fixed by the proposal, shown grey, not editable.
+const SPLIT = { hi: 2, med: 3, lo: 4 };
+function splitRow(key, label){
+  return `<div class="grid2"><div>${num(key, label + ' (number of pots)', '0')}</div>
+    <div><label class="q">Pots per outlet (fixed)</label>
+    <input type="number" value="${SPLIT[key]}" readonly tabindex="-1" style="background:#eef1ef;color:#7a8a80;cursor:not-allowed"></div></div>`;
+}
+function outletsFor(){
+  return Object.keys(SPLIT).reduce((n, k) => n + Math.ceil((+S[k] || 0) / SPLIT[k]), 0);
+}
+function outletSummary(){
+  const n = outletsFor();
+  return n ? `Outlets needed: ${n}` : 'Enter your pots to see the outlets needed.';
+}
 function txt(key, label, ph){
   return `<label class="q">${label}</label><input type="text" data-b="${key}" value="${S[key]}" placeholder="${ph||''}">`;
 }
@@ -134,7 +148,7 @@ function scene(){
       {v:'local',i:'🔘',l:'On the unit',s:'Local switch on the unit'},
       {v:'web',i:'📶',l:'On-site web page',s:'Same Wi-Fi as the device'},
       {v:'app',i:'📱',l:'Remote app',s:'Android and iOS, from anywhere'}])}`;
-  case 3: return `
+  case 4: return `
     <h2>Where does the water come from?</h2>
     <p class="story">Water is the heart of the system, so let's find the source and measure the run.</p>
     <div class="q">Water source</div>${cards('source',[
@@ -146,8 +160,10 @@ function scene(){
       {v:'<5',i:'📏',l:'Under 5 m'},{v:'6-10',i:'📏',l:'6–10 m'},{v:'11-15',i:'📏',l:'11–15 m'},{v:'>15',i:'📏',l:'Over 15 m'}])}
     <div class="q">How far is the last plant from the first?</div>${cards('dLast',[
       {v:'<15',i:'🌿',l:'Under 15 m'},{v:'16-20',i:'🌿',l:'16–20 m'},{v:'21-25',i:'🌿',l:'21–25 m'},{v:'>25',i:'🌿',l:'Over 25 m'}])}
-    ${num('tubeLength','Total water tube length needed (metres)','e.g. 20')}`;
-  case 4: return `
+    ${num('tubeLength','Total water tube length needed (metres)','e.g. 20')}
+    <div class="q">How far apart are the plants?</div>${cards('spacing',[
+      {v:'<1',i:'🪴',l:'Under 1 m'},{v:'2-4',i:'🪴',l:'2–4 m'},{v:'5-7',i:'🪴',l:'5–7 m'},{v:'>7',i:'🪴',l:'Over 7 m'}])}`;
+  case 5: return `
     <h2>Is there power for the controller?</h2>
     <p class="story">The controller and valves need a power point, and a short cable keeps things tidy.</p>
     <div class="q">Is there a power point at the site?</div>${cards('power',[
@@ -160,14 +176,15 @@ function scene(){
       {v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}
     ${S.backup==='yes'?`<div class="q">Rechargeable backup?</div>${cards('recharge',[{v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}`:''}
     ${S.backup==='yes' && S.recharge==='yes'?`<div class="q">Solar-powered?</div>${cards('solar',[{v:'yes',i:'☀️',l:'Yes'},{v:'no',i:'➖',l:'No'}])}`:''}`;
-  case 5: return `
+  case 3: return `
     <h2>Tell us about your plants</h2>
-    <p class="story">Count your pots and how thirsty each group is. We use this to size the system.</p>
+    <p class="story">Count your pots by how much water they need. Plants with the same need share an outlet.</p>
     ${num('pots','Total number of pots','e.g. 12')}
-    <div class="grid2">${num('hi','High water need','0')}${num('med','Medium water need','0')}${num('lo','Low water need','0')}${num('vlo','Very low water need','0')}</div>
     <div class="tip" id="potcheck">${potCheck()}</div>
-    <div class="q">How far apart are the plants?</div>${cards('spacing',[
-      {v:'<1',i:'🪴',l:'Under 1 m'},{v:'2-4',i:'🪴',l:'2–4 m'},{v:'5-7',i:'🪴',l:'5–7 m'},{v:'>7',i:'🪴',l:'Over 7 m'}])}`;
+    ${splitRow('hi','High water need')}
+    ${splitRow('med','Medium water need')}
+    ${splitRow('lo','Low water need')}
+    <div class="tip" id="outletcheck">${outletSummary()}</div>`;
   case 6: return `
     <h2>Anything extra?</h2>
     <p class="story">Pick any extras that would help your plants.</p>
@@ -195,7 +212,7 @@ function scene(){
 
 function potCheck(){
   const total = +S.pots || 0;
-  const sum = (+S.hi||0)+(+S.med||0)+(+S.lo||0)+(+S.vlo||0);
+  const sum = (+S.hi||0)+(+S.med||0)+(+S.lo||0);
   if(!total) return 'Enter the total number of pots first.';
   return sum===total ? `✅ All ${total} pots are counted.` : `⚠️ Your categories add up to ${sum}, but you entered ${total} pots.`;
 }
@@ -207,7 +224,7 @@ function tierFor(outlets){
 
 function priceParts(){
   const items = [];
-  const outlets = Math.ceil((+S.pots||0)/POTS_PER_OUTLET);
+  const outlets = outletsFor();
   const tier = tierFor(outlets);
   if(!tier) return {tier:null, outlets, items:[], pending:true, custom:true};
   items.push([`${tier} system`, PRICE['tier_'+tier]]);
@@ -239,7 +256,7 @@ function summaryText(){
     `Operation: ${S.op} / Control: ${S.control}`,
     `Water: ${S.source}${S.tank?' '+S.tank+' L':''}, first plant ${S.dFirst} m, last plant ${S.dLast} m, water tube ${S.tubeLength} m`,
     `Power point: ${S.power}${S.dPower?' ('+S.dPower+' m)':''}`,
-    `Plants: ${S.pots} (High ${S.hi||0}, Medium ${S.med||0}, Low ${S.lo||0}, Very low ${S.vlo||0}), spacing ${S.spacing} m`,
+    `Plants: ${S.pots} (High ${S.hi||0}, Medium ${S.med||0}, Low ${S.lo||0}), outlets ${outletsFor()}, spacing ${S.spacing} m`,
     `Extras: ${S.addons.join(', ')||'none'}${S.addonOther?' ('+S.addonOther+')':''}`,
     `Plan: ${S.plan}`,
     `Balconies adjacent: ${S.adjacent||'not answered'}${S.direction?', facing '+S.direction:''}${S.cableOk?', control cable run: '+S.cableOk+(S.cableLength?' ('+S.cableLength+' m)':''):''}`
@@ -248,15 +265,18 @@ function summaryText(){
 
 function resultHtml(){
   const p = priceParts();
-  const totalTxt = p.custom ? 'Custom quote' : (p.pending ? 'Price on request' :
-    '₹ ' + p.items.reduce((a,[,v])=>a+v,0).toLocaleString('en-IN'));
+  const priced = p.items.filter(([,v]) => v != null);
+  const onRequest = p.items.filter(([,v]) => v == null).map(([l]) => l);
+  const subtotal = priced.reduce((a,[,v]) => a + v, 0);
+  const totalTxt = p.custom ? 'Custom quote' :
+    (priced.length ? '₹ ' + subtotal.toLocaleString('en-IN') + (onRequest.length ? ' + items on request' : '') : 'On request');
   return `
     <h2>Your garden plan</h2>
     <p class="story">Based on your answers, this is the NeeR-O system we'd recommend.</p>
     <div class="pics">${p.custom?'🧩':'🪴 💧 🌿'}</div>
     <p>${p.custom ? '<span class="badge">Custom system</span>' : `<span class="badge">${p.tier} system · ${p.outlets} outlet${p.outlets>1?'s':''}</span>`}</p>
     <div class="total">${totalTxt}</div>
-    <div class="sum">${p.items.map(([l,v])=>`<div><span>${l}</span><span>${v==null?'On request':'₹ '+v.toLocaleString('en-IN')}</span></div>`).join('')}</div>
+    <div class="sum">${priced.map(([l,v])=>`<div><span>${l}</span><span>₹ ${v.toLocaleString('en-IN')}</span></div>`).join('')}${onRequest.length ? `<div><span>On request</span><span>${onRequest.join(', ')}</span></div>` : ''}</div>
     <p class="story" style="margin-top:14px">We'll send the detailed quotation to ${S.email||'your email'} after review.</p>
     <p class="story">Your reference number is <strong>${S.ref}</strong>. Please keep it. If you'd like to share photos of your garden, email them to plans@neer-o.com with this number in the subject line.</p>
     <div class="nav"><button class="btn ghost" id="restart">Start again</button></div>`;
@@ -276,15 +296,16 @@ function validate(){
     if(!S.floor || !S.floors) return 'Please enter your floor and total floors.';
     return '';
   case 2: return !S.op ? 'Choose an operation type.' : !S.control ? 'Choose how you will control it.' : '';
-  case 3:
+  case 4:
     if(!S.source) return 'Choose a water source.';
     if(S.source==='other' && !S.sourceOther.trim()) return 'Please describe the source.';
     if(S.source==='tank' && !S.tank) return 'Choose a tank size.';
     if(!S.dFirst) return 'Choose the distance to the first plant.';
     if(!S.dLast) return 'Choose the distance from the first to the last plant.';
     if(!(+S.tubeLength>0)) return 'Please enter the water tube length in metres.';
+    if(!S.spacing) return 'Choose the spacing between plants.';
     return '';
-  case 4:
+  case 5:
     if(!S.power) return 'Tell us whether there is a power point.';
     if(S.power==='yes' && !S.dPower) return 'Choose the distance to the power point.';
     if(S.power==='no' && !S.powerArrange) return 'Tell us who arranges the power point.';
@@ -292,10 +313,9 @@ function validate(){
     if(S.backup==='yes' && !S.recharge) return 'Tell us whether the backup is rechargeable.';
     if(S.backup==='yes' && S.recharge==='yes' && !S.solar) return 'Tell us whether you want solar.';
     return '';
-  case 5:
+  case 3:
     if(!(+S.pots>0)) return 'Enter the total number of pots.';
     if(potCheck().startsWith('⚠')) return 'Your water-need counts must add up to the total number of pots.';
-    if(!S.spacing) return 'Choose the spacing between plants.';
     return '';
   case 7:
     if(!S.plan) return 'Choose a plan.';
@@ -376,7 +396,10 @@ document.addEventListener('input', e => {
   const b = e.target.closest('[data-b]');
   if(b){
     S[b.dataset.b] = b.value;
-    if(['hi','med','lo','vlo','pots'].includes(b.dataset.b)){ const t = $('#potcheck'); if(t) t.textContent = potCheck(); }
+    if(['hi','med','lo','pots'].includes(b.dataset.b)){
+      const t = $('#potcheck'); if(t) t.textContent = potCheck();
+      const o = $('#outletcheck'); if(o) o.textContent = outletSummary();
+    }
   }
 });
 // Shown only in the owner's browser (set by the price page after sign-in).
