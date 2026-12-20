@@ -108,9 +108,34 @@ function claims(token) {
   } catch { return {}; }
 }
 
+const IDLE_MS = 20 * 60 * 1000; // sign out after 20 minutes without activity
 let idToken = sessionStorage.getItem('idToken');
 let leads = [];
 let current = null;
+
+function touch() { sessionStorage.setItem('lastActivity', String(Date.now())); }
+function idleTooLong() {
+  const last = Number(sessionStorage.getItem('lastActivity') || 0);
+  return !last || Date.now() - last > IDLE_MS;
+}
+function sessionOver() {
+  if (!idToken) return true;
+  return claims(idToken).exp * 1000 < Date.now() || idleTooLong();
+}
+function endSession(message) {
+  sessionStorage.removeItem('idToken');
+  sessionStorage.removeItem('lastActivity');
+  idToken = null;
+  leads = [];
+  current = null;
+  $('#signed-in').classList.add('hidden');
+  $('#detail').classList.add('hidden');
+  $('#logout').classList.add('hidden');
+  $('#who').textContent = '';
+  $('#signed-out').classList.remove('hidden');
+  $('#login').onclick = login;
+  $('#err').textContent = message;
+}
 
 async function login() {
   const verifier = randomString();
@@ -138,11 +163,20 @@ async function exchangeCode(code) {
 }
 
 async function api(path, options = {}) {
+  if (sessionOver()) {
+    endSession('Your session has ended. Please sign in again.');
+    throw new Error('session ended');
+  }
+  touch();
   const r = await fetch(CFG.api + path, {
     ...options,
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken }
   });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 401) {
+    endSession('Your session has ended. Please sign in again.');
+    throw new Error('session ended');
+  }
   if (!r.ok) throw Object.assign(new Error(data.message || 'Request failed'), { status: r.status });
   return data;
 }
@@ -237,9 +271,11 @@ async function addNote() {
       $('#err').textContent = 'Sign-in could not be completed. Please try again.';
     }
     history.replaceState({}, '', CFG.redirect);
+    touch();
   }
-  if (idToken && claims(idToken).exp * 1000 < Date.now()) {
+  if (idToken && sessionOver()) {
     sessionStorage.removeItem('idToken');
+    sessionStorage.removeItem('lastActivity');
     idToken = null;
   }
   if (!idToken) {
@@ -247,6 +283,14 @@ async function addNote() {
     $('#login').onclick = login;
     return;
   }
+  touch();
+  ['click', 'keydown', 'pointerdown', 'scroll'].forEach(ev =>
+    document.addEventListener(ev, touch, { passive: true }));
+  // Check every 30 seconds, and again when the leader returns to the tab.
+  setInterval(() => { if (idToken && sessionOver()) endSession('You were signed out after 20 minutes of inactivity.'); }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && idToken && sessionOver()) endSession('You were signed out after 20 minutes of inactivity.');
+  });
   $('#who').textContent = claims(idToken).email || '';
   $('#logout').classList.remove('hidden');
   $('#logout').onclick = () => {
