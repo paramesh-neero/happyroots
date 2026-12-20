@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NeeR-O plan requests</title>
+<style>
+  :root { --g:#1f4d2c; --mut:#5b6b61; --line:#d9e2dc; --bg:#f6f8f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Arial, sans-serif; background:var(--bg); color:#1b1b1b; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+  header h1 { font-size:1.15rem; margin:0; color:var(--g); }
+  main { padding:20px; max-width:1100px; margin:0 auto; }
+  button { font:inherit; border:0; border-radius:10px; padding:9px 16px; background:var(--g); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--g); border:1.5px solid var(--g); }
+  button:disabled { opacity:.5; cursor:default; }
+  select, textarea, input { font:inherit; padding:8px 10px; border:1.5px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { width:100%; min-height:70px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .bar .count { color:var(--mut); margin-left:auto; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); font-size:.92rem; vertical-align:top; }
+  th { background:#eef4ef; color:var(--g); font-weight:600; }
+  tr.row { cursor:pointer; }
+  tr.row:hover { background:#f3f8f4; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:99px; background:#e6efe8; color:var(--g); font-size:.8rem; font-weight:600; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:18px; }
+  .panel h2 { font-size:1.05rem; margin:0 0 10px; color:var(--g); }
+  pre { white-space:pre-wrap; background:#f6f8f6; border-radius:8px; padding:12px; font-size:.88rem; line-height:1.5; margin:0 0 14px; }
+  .notes { margin:10px 0 14px; padding:0; list-style:none; }
+  .notes li { border-left:3px solid var(--line); padding:6px 10px; margin-bottom:8px; font-size:.9rem; }
+  .notes small { color:var(--mut); }
+  .msg { margin-top:10px; font-size:.92rem; }
+  .msg.bad { color:#a12a2a; } .msg.ok { color:var(--g); }
+  .hidden { display:none !important; }
+  .center { text-align:center; padding:60px 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NeeR-O plan requests</h1>
+  <div id="who" style="color:var(--mut);font-size:.9rem"></div>
+  <button id="logout" class="ghost hidden">Sign out</button>
+</header>
+
+<main>
+  <section id="signed-out" class="center hidden">
+    <p>Sign in with your leadership account to view plan requests.</p>
+    <button id="login">Sign in</button>
+    <p id="err" style="color:#a12a2a"></p>
+  </section>
+
+  <section id="signed-in" class="hidden">
+    <div class="bar">
+      <label>Status
+        <select id="filter">
+          <option value="">All</option>
+          <option>New</option><option>Contacted</option><option>Survey booked</option><option>Quoted</option><option>Closed</option>
+        </select>
+      </label>
+      <button id="reload" class="ghost">Refresh</button>
+      <span class="count" id="count"></span>
+    </div>
+    <table>
+      <thead><tr><th>Reference</th><th>Received</th><th>Name</th><th>City</th><th>Status</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5" style="color:var(--mut)">Loading…</td></tr></tbody>
+    </table>
+
+    <section id="detail" class="panel hidden">
+      <h2 id="d-title"></h2>
+      <p style="color:var(--mut);margin:0 0 12px" id="d-contact"></p>
+      <pre id="d-details"></pre>
+
+      <label>Status
+        <select id="d-status"></select>
+      </label>
+      <button id="d-save" style="margin-left:8px">Save status</button>
+
+      <h2 style="margin-top:18px">Notes</h2>
+      <ul class="notes" id="d-notes"></ul>
+      <textarea id="d-note" placeholder="Add a note (for example: survey booked for Saturday)"></textarea>
+      <div style="margin-top:8px"><button id="d-add-note">Add note</button></div>
+      <div id="d-msg" class="msg"></div>
+    </section>
+  </section>
+</main>
+
+<script>
+// Configuration. The redirect must be added to the Cognito app client's callback URLs.
+const CFG = {
+  domain: 'https://ap-south-1oizqttiuk.auth.ap-south-1.amazoncognito.com',
+  clientId: '1t9c6jr15sah7o0ueiqoikahha',
+  redirect: 'https://neer-o.com/leads/',
+  api: 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com'
+};
+const STATUSES = ['New', 'Contacted', 'Survey booked', 'Quoted', 'Closed'];
+const $ = s => document.querySelector(s);
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomString = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function claims(token) {
+  try {
+    let p = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (p.length % 4) p += '=';
+    return JSON.parse(atob(p));
+  } catch { return {}; }
+}
+
+let idToken = sessionStorage.getItem('idToken');
+let leads = [];
+let current = null;
+
+async function login() {
+  const verifier = randomString();
+  sessionStorage.setItem('pkce', verifier);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const q = new URLSearchParams({
+    response_type: 'code', client_id: CFG.clientId, redirect_uri: CFG.redirect,
+    scope: 'openid email', code_challenge: challenge, code_challenge_method: 'S256'
+  });
+  location.href = CFG.domain + '/oauth2/authorize?' + q.toString();
+}
+
+async function exchangeCode(code) {
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code', client_id: CFG.clientId, code,
+    redirect_uri: CFG.redirect, code_verifier: sessionStorage.getItem('pkce') || ''
+  });
+  const r = await fetch(CFG.domain + '/oauth2/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body
+  });
+  if (!r.ok) throw new Error('token exchange failed');
+  const j = await r.json();
+  sessionStorage.removeItem('pkce');
+  return j.id_token;
+}
+
+async function api(path, options = {}) {
+  const r = await fetch(CFG.api + path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken }
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.message || 'Request failed'), { status: r.status });
+  return data;
+}
+
+function renderRows() {
+  const f = $('#filter').value;
+  const list = leads.filter(l => !f || l.status === f);
+  $('#count').textContent = list.length + ' of ' + leads.length + ' requests';
+  $('#rows').innerHTML = list.length ? list.map(l => `
+    <tr class="row" data-ref="${esc(l.ref)}">
+      <td><strong>${esc(l.ref)}</strong></td>
+      <td>${esc(new Date(l.created_at).toLocaleString('en-IN'))}</td>
+      <td>${esc(l.name)}</td>
+      <td>${esc(l.city)}</td>
+      <td><span class="pill">${esc(l.status)}</span></td>
+    </tr>`).join('')
+    : '<tr><td colspan="5" style="color:var(--mut)">No requests here yet.</td></tr>';
+}
+
+async function loadLeads() {
+  $('#rows').innerHTML = '<tr><td colspan="5" style="color:var(--mut)">Loading…</td></tr>';
+  try {
+    const data = await api('/leads');
+    leads = data.leads || [];
+    renderRows();
+  } catch (e) {
+    $('#rows').innerHTML = `<tr><td colspan="5" style="color:#a12a2a">${esc(e.status === 403 ? 'Your account is not allowed to view requests.' : 'Could not load requests. Try again.')}</td></tr>`;
+  }
+}
+
+function openLead(ref) {
+  current = leads.find(l => l.ref === ref);
+  if (!current) return;
+  $('#detail').classList.remove('hidden');
+  $('#d-title').textContent = current.ref + ' · ' + current.name;
+  $('#d-contact').textContent = [current.email, current.mobile, current.city, current.pin].filter(Boolean).join(' · ');
+  $('#d-details').textContent = current.details || '';
+  $('#d-status').innerHTML = STATUSES.map(s => `<option ${s === current.status ? 'selected' : ''}>${s}</option>`).join('');
+  renderNotes();
+  $('#d-msg').textContent = '';
+  $('#detail').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderNotes() {
+  const notes = current.notes || [];
+  $('#d-notes').innerHTML = notes.length ? notes.slice().reverse().map(n => `
+    <li>${esc(n.text)}<br><small>${esc(n.by)} · ${esc(new Date(n.at).toLocaleString('en-IN'))}</small></li>`).join('')
+    : '<li style="border:0;color:var(--mut)">No notes yet.</li>';
+}
+
+async function saveStatus() {
+  const status = $('#d-status').value;
+  $('#d-msg').className = 'msg';
+  $('#d-msg').textContent = 'Saving…';
+  try {
+    await api('/leads/' + encodeURIComponent(current.ref), { method: 'PUT', body: JSON.stringify({ status }) });
+    current.status = status;
+    renderRows();
+    $('#d-msg').className = 'msg ok';
+    $('#d-msg').textContent = 'Status saved.';
+  } catch (e) {
+    $('#d-msg').className = 'msg bad';
+    $('#d-msg').textContent = 'Could not save the status. Try again.';
+  }
+}
+
+async function addNote() {
+  const text = $('#d-note').value.trim();
+  if (!text) return;
+  $('#d-msg').className = 'msg';
+  $('#d-msg').textContent = 'Saving…';
+  try {
+    await api('/leads/' + encodeURIComponent(current.ref), { method: 'PUT', body: JSON.stringify({ note: text }) });
+    current.notes = [...(current.notes || []), { text, by: claims(idToken).email || '', at: new Date().toISOString() }];
+    renderNotes();
+    $('#d-note').value = '';
+    $('#d-msg').className = 'msg ok';
+    $('#d-msg').textContent = 'Note added.';
+  } catch (e) {
+    $('#d-msg').className = 'msg bad';
+    $('#d-msg').textContent = 'Could not add the note. Try again.';
+  }
+}
+
+(async function init() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('code')) {
+    try {
+      idToken = await exchangeCode(params.get('code'));
+      sessionStorage.setItem('idToken', idToken);
+    } catch {
+      $('#err').textContent = 'Sign-in could not be completed. Please try again.';
+    }
+    history.replaceState({}, '', CFG.redirect);
+  }
+  if (idToken && claims(idToken).exp * 1000 < Date.now()) {
+    sessionStorage.removeItem('idToken');
+    idToken = null;
+  }
+  if (!idToken) {
+    $('#signed-out').classList.remove('hidden');
+    $('#login').onclick = login;
+    return;
+  }
+  $('#who').textContent = claims(idToken).email || '';
+  $('#logout').classList.remove('hidden');
+  $('#logout').onclick = () => {
+    sessionStorage.removeItem('idToken');
+    location.href = CFG.domain + '/logout?' + new URLSearchParams({ client_id: CFG.clientId, logout_uri: CFG.redirect }).toString();
+  };
+  $('#signed-in').classList.remove('hidden');
+  $('#filter').onchange = renderRows;
+  $('#reload').onclick = loadLeads;
+  $('#rows').onclick = e => {
+    const row = e.target.closest('tr[data-ref]');
+    if (row) openLead(row.dataset.ref);
+  };
+  $('#d-save').onclick = saveStatus;
+  $('#d-add-note').onclick = addNote;
+  await loadLeads();
+})();
+</script>
+</body>
+</html>
