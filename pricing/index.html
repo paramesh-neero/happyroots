@@ -148,7 +148,25 @@ async function exchangeCode(code) {
   if (!r.ok) throw new Error('token exchange failed');
   const j = await r.json();
   sessionStorage.removeItem('pkce');
+  sessionStorage.setItem('refreshToken', j.refresh_token || '');
   return j.id_token;
+}
+
+// Get a new ID token if the current one expires within 2 minutes (ID tokens last 1 hour).
+async function freshToken() {
+  if (claims(idToken).exp * 1000 - Date.now() > 2 * 60 * 1000) return true;
+  const refresh = sessionStorage.getItem('refreshToken');
+  if (!refresh) return false;
+  const r = await fetch(CFG.domain + '/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: CFG.clientId, refresh_token: refresh })
+  });
+  if (!r.ok) return false;
+  const j = await r.json();
+  idToken = j.id_token;
+  sessionStorage.setItem('idToken', idToken);
+  return true;
 }
 
 async function load() {
@@ -169,6 +187,11 @@ async function save() {
   const msg = $('#msg');
   msg.className = 'msg';
   msg.textContent = 'Saving…';
+  if (!(await freshToken())) {
+    msg.className = 'msg bad';
+    msg.textContent = 'Your sign-in has expired. Your changes are still on this page. Sign in again, then enter them once more.';
+    return;
+  }
   const changed = [...document.querySelectorAll('input[data-key]')]
     .filter(i => i.value !== i.dataset.orig);
   let failed = 0;
