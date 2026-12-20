@@ -70,7 +70,7 @@ const MODELS = ['Basic','Plus','Pro'];
 const PRICE = {};
 [...MODELS.flatMap(m => [`tier_${m}`, `moisture_${m}`, `amc_${m}`]),
  'tank_30','tank_100','addon_camera','addon_fertiliser','addon_misting','addon_booster','addon_enclosure','addon_stand_ground','addon_stand_foldable',
- 'powerArrange','backup','solar','appPlan','cable_perMetre','tube_perMetre'].forEach(k => PRICE[k] = null);
+ 'powerArrange','backup','solar','battery_rechargeable','battery_ups','appPlan','cable_perMetre','tube_perMetre'].forEach(k => PRICE[k] = null);
 PRICE.appPlan = 149;   // monthly app plan, INR (can be changed on the owner price page)
 // Fixed prices from the owner price list. These are the defaults until the owner changes them.
 Object.assign(PRICE, {
@@ -384,7 +384,10 @@ function priceParts(){
     if(S.dSocket==='>30') items.push(['Power point over 30 m (cost will be more than ₹1,250)', null]);
     else items.push(['Power point arranged by us', PRICE[SOCKET_BANDS[S.dSocket]]]);
   }
-  if(S.backup==='yes') items.push(['Battery power', PRICE.backup]);
+  if(S.backup==='yes' && S.battery==='plugin') items.push(['Rechargeable battery', PRICE.battery_rechargeable]);
+  if(S.backup==='yes' && S.battery==='ups') items.push(['UPS', PRICE.battery_ups]);
+  if(S.backup==='yes' && S.battery==='solar') items.push(['Battery power (solar option)', PRICE.backup]);
+  if(S.backup==='yes' && S.battery==='unsure') items.push(['Battery option (to be confirmed)', null]);
   if(S.backup==='yes' && S.battery==='solar') items.push(['Solar', PRICE.solar]);
   if(S.cableOk==='yes'){
     const metres = CABLE_M[S.cableLength] || 0;
