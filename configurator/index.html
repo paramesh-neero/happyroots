@@ -46,6 +46,12 @@ input[type=text],input[type=number],input[type=email],input[type=tel]{width:100%
 .badge{display:inline-block;padding:5px 14px;border-radius:99px;background:var(--g);color:#fff;font-weight:600}
 .pics{display:flex;justify-content:center;gap:14px;font-size:2.4rem;margin:8px 0 2px}
 footer{color:var(--mut);font-size:.85rem;text-align:center;margin:18px 0}
+.info{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--g);background:#fff;color:var(--g);font-weight:700;cursor:pointer;padding:0;margin-left:6px;flex:none}
+.opt-row{display:flex;align-items:center;margin:6px 0}
+.opt-row .check{margin:0}
+.popover{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,400px);max-height:80vh;overflow:auto;background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 12px 36px rgba(0,0,0,.22);z-index:100;font-size:.95rem;line-height:1.5}
+.popover h3{margin:0 0 8px;color:var(--g)}
+.popover p{margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -65,6 +71,8 @@ const PRICE = {};
 [...MODELS.flatMap(m => [`tier_${m}`, `moisture_${m}`, `subscription_${m}`, `amc_${m}`]),
  'tank_30','tank_100','addon_camera','addon_fertiliser','addon_misting','addon_booster','addon_enclosure','addon_stand_ground','addon_stand_foldable',
  'powerArrange','backup','solar','appPlan','cable_perMetre','tube_perMetre'].forEach(k => PRICE[k] = null);
+PRICE.appPlan = 149;   // monthly app plan, INR (can be changed on the owner price page)
+PRICE.appPlan = 149;   // monthly app plan, INR (can be changed on the owner price page)
 
 async function loadPrices(){
   try{
@@ -130,6 +138,23 @@ function splitRow(k, label){
 // Fixed prices in INR (not from the price list).
 const POWER_CABLE = {'<2':0, '2-5':200, '5-10':300, '>10':400};          // cable from power point to controller
 const SOCKET_ARRANGE = {'<5':500, '6-10':750, '11-20':1000, '>20':1250}; // we arrange the power point
+// Plan prices from Watering Service Proposal V5 (INR, excluding GST).
+const SUB = {Basic:{'1':499}, Plus:{'3':2997,'6':5994,'12':11099}, Pro:{'3':4497,'6':8994,'12':16649}};
+const DEPOSIT = {Basic:2500, Plus:5000, Pro:7500};   // refundable
+const INSTALL = {Basic:500, Plus:750, Pro:1000};     // one-time, not refunded
+const CABLE_M = {'<5':5, '6-15':15, '16-25':25, '>25':30};  // control cable length used for costing
+const SEPARATE_ICON = `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><rect x="2" y="14" width="16" height="20" rx="2" fill="none" stroke="#2e6b3a" stroke-width="2.5"/><rect x="30" y="14" width="16" height="20" rx="2" fill="none" stroke="#2e6b3a" stroke-width="2.5"/><path d="M18 24 L11 24 M14 21 L11 24 L14 27" fill="none" stroke="#2e6b3a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 24 L37 24 M34 21 L37 24 L34 27" fill="none" stroke="#2e6b3a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const INFO = {
+  amc: {title:'Annual Maintenance Contract', body:[
+    'Planned visits to check the emitters, filters and valves: 2 a year on Plus and Pro. Basic has no planned visits.',
+    'Replacement of the consumables we supply: emitters, emitter sticks, tubing and screen filter cartridges.',
+    'Remote fault diagnosis through the app. We respond to faults within 2 working days.',
+    'Extra visits on demand are charged pro rata, at a cost agreed before the team is sent.',
+    'Prices exclude GST (18%).']},
+  app: {title:'Monthly App plan', body:[
+    'Monthly subscription of ₹149 for app recurring charges.',
+    'If you do not opt for it, a simple web page is provided for contacting your unit.']}
+};
 const BALCONY_OPTS = ['1','2','3','4','5+'].map(n => ({v:n, i:balconyIcon(n), l:n}));
 function balconyIcon(n){
   return `<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
@@ -157,6 +182,27 @@ function tubeEstimateText(){
   return m == null ? 'Answer the distance and spacing questions above to see the tube length.'
     : `About ${m} m (includes 10% spare for bends).`;
 }
+function homeSite(){ return S.site === 'Flat' || S.site === 'Villa'; }
+function infoBtn(key){ return `<button type="button" class="info" data-info="${key}" aria-label="More information">i</button>`; }
+function subTermsHtml(){
+  const t = tierFor(outletsFor());
+  if(!t) return '<div class="tip">Subscriptions are available for Basic, Plus and Pro systems. For a custom system, please contact us.</div>';
+  if(t === 'Basic') S.term = '1';
+  if(!SUB[t][S.term]) S.term = null;
+  const opts = Object.keys(SUB[t]).map(m => ({v:m, i:'📅', l: m==='1' ? '1 month' : m+' months', s:'₹ '+SUB[t][m].toLocaleString('en-IN')}));
+  return `<div class="q">Subscription term (${t} system)</div>${cards('term', opts)}
+    <div class="tip">Includes a refundable deposit of ₹${DEPOSIT[t].toLocaleString('en-IN')} and a one-time installation charge of ₹${INSTALL[t].toLocaleString('en-IN')}. Prices exclude GST (18%).</div>`;
+}
+function powerDone(){
+  return (S.power==='yes' && !!S.dPower) || (S.power==='no' && (S.powerArrange==='me' || (S.powerArrange==='us' && !!S.dSocket)));
+}
+function openInfo(key){
+  document.getElementById('infobox')?.remove();
+  const box = document.createElement('div');
+  box.id = 'infobox'; box.className = 'popover';
+  box.innerHTML = `<h3>${INFO[key].title}</h3>${INFO[key].body.map(t => `<p>${t}</p>`).join('')}`;
+  document.body.appendChild(box);
+}
 function refreshSplit(){
   const t = $('#potcheck'); if(t) t.textContent = potCheck();
   CATS.forEach(([k]) => { const o = $('#out-'+k); if(o) o.value = outletsOf(k); });
@@ -182,21 +228,23 @@ function scene(){
     <p class="story">Tell us about the place, so we know how to reach every plant.</p>
     <div class="q">Type of site</div>${cards('site', SITES)}
     ${S.site==='Other'?txt('siteOther','Describe your site','e.g. rooftop terrace'):''}
-    ${S.site==='Flat'?`<div class="q">Where are the plants?</div>${cards('space',[
+    ${homeSite() ? `<div class="q">Where are the plants?</div>${cards('space',[
         {v:'balcony',i:'🪟',l:'Balconies',s:'Several small spaces'},{v:'garden',i:'🌳',l:'Garden area',s:'One larger area'}])}`:''}
-    ${S.site==='Flat' && S.space==='balcony' ? `
+    ${homeSite() && S.space==='balcony' ? `
       <div class="q">How many balconies?</div>${cards('balconies', BALCONY_OPTS)}
-      <div class="q">Are the balconies next to each other? <small>(optional)</small></div>
-      ${cards('adjacent',[{v:'yes',i:'🔗',l:'Yes, adjacent'},{v:'no',i:'↔️',l:'No, separate'}])}
-      ${S.adjacent==='no' ? `<div class="q">Which way do the balconies face?</div>${cards('direction',[
-        {v:'same',i:'➡️',l:'Same direction',s:'Both face the same way'},
-        {v:'opposite',i:'↔️',l:'Opposite directions'}])}` : ''}
-      ${S.adjacent==='no' && S.direction==='same' ? `<div class="q">Could a control cable run outside from the unit to the next balcony?</div>${cards('cableOk',[
-        {v:'yes',i:'🧵',l:'Yes'},{v:'no',i:'🚫',l:'No'}])}
-        ${S.cableOk==='yes' ? num('cableLength','Approximate cable length (metres)','e.g. 6') : ''}` : ''}` : ''}
-    ${(S.site && S.site!=='Flat') || (S.site==='Flat' && S.space==='garden') ? num('sqft','Garden or growing area (sq ft)','e.g. 400') : ''}
-    <div class="grid2">${num('floor','Your floor','e.g. 3')}${num('floors','Total floors in the building','e.g. 7')}</div>
-    <div class="tip">The floor helps us judge the water pressure at your site.</div>`;
+      ${S.balconies && S.balconies!=='1' ? `
+        <div class="q">Are the balconies next to each other? <small>(optional)</small></div>
+        ${cards('adjacent',[{v:'yes',i:'🔗',l:'Yes, adjacent'},{v:'no',i:SEPARATE_ICON,l:'No, separate'}])}
+        ${S.adjacent==='no' ? `<div class="q">Which way do the balconies face?</div>${cards('direction',[
+          {v:'same',i:'➡️',l:'Same direction',s:'Both face the same way'},
+          {v:'opposite',i:'↔️',l:'Opposite directions'}])}` : ''}
+        ${S.adjacent==='no' && S.direction==='same' ? `<div class="q">Could a control cable run outside from the unit to the next balcony?</div>${cards('cableOk',[
+          {v:'yes',i:'🧵',l:'Yes'},{v:'no',i:'🚫',l:'No'}])}
+          ${S.cableOk==='yes' ? `<div class="q">How far apart are the balconies?</div>${cards('cableLength',[
+            {v:'<5',i:'📏',l:'Under 5 m'},{v:'6-15',i:'📏',l:'6–15 m'},{v:'16-25',i:'📏',l:'16–25 m'},{v:'>25',i:'📏',l:'Over 25 m'}])}` : ''}` : ''}` : ''}` : ''}
+    ${(S.site && !homeSite()) || (homeSite() && S.space==='garden') ? num('sqft','Garden or growing area (sq ft)','e.g. 400') : ''}
+    ${homeSite() ? `<div class="grid2">${num('floor','Your floor','e.g. 3')}${num('floors','Total floors in the building','e.g. 7')}</div>
+    <div class="tip">The floor helps us judge the water pressure at your site.</div>` : ''}`;
   case 2: return `
     <h2>How should it run?</h2>
     <p class="story">Choose how much of the work you want the system to take on.</p>
@@ -205,7 +253,7 @@ function scene(){
       {v:'semi',i:'🖐️',l:'Semi-automatic',s:'Scheduled, but you fill the tank yourself'}])}
     <div class="q">How will you control it?</div>${cards('control',[
       {v:'local',i:ICON.pro,l:'On the unit',s:'Local switch on the unit'},
-      {v:'web',i:ICON.web,l:'On-site web page',s:'Same Wi-Fi as the device'},
+      {v:'web',i:ICON.web,l:'On-site web page',s:'Needs same Wi-Fi as the device'},
       {v:'app',i:ICON.phone,l:'Remote app',s:'Android and iOS, from anywhere'}])}`;
   case 4: return `
     <h2>Where does the water come from?</h2>
@@ -217,10 +265,10 @@ function scene(){
       {v:'30',i:'🪣',l:'30 litres'},{v:'100',i:'🛢️',l:'100 litres'},{v:'unsure',i:'❔',l:'Not sure'}])}`:''}
     <div class="q">How far is the water point or tank from your first plant?</div>${cards('dFirst',[
       {v:'<5',i:'📏',l:'Under 5 m'},{v:'6-10',i:'📏',l:'6–10 m'},{v:'11-15',i:'📏',l:'11–15 m'},{v:'>15',i:'📏',l:'Over 15 m'}])}
-    <div class="q">How far is the last plant from the first?</div>${cards('dLast',[
-      {v:'<15',i:'🌿',l:'Under 15 m'},{v:'16-20',i:'🌿',l:'16–20 m'},{v:'21-25',i:'🌿',l:'21–25 m'},{v:'>25',i:'🌿',l:'Over 25 m'}])}
     <div class="q">How far apart are the plants?</div>${cards('spacing',[
       {v:'<1',i:'🪴',l:'Under 1 m'},{v:'2-4',i:'🪴',l:'2–4 m'},{v:'5-7',i:'🪴',l:'5–7 m'},{v:'>7',i:'🪴',l:'Over 7 m'}])}
+    <div class="q">How far is the last plant from the first?</div>${cards('dLast',[
+      {v:'<15',i:'🌿',l:'Under 15 m'},{v:'16-20',i:'🌿',l:'16–20 m'},{v:'21-25',i:'🌿',l:'21–25 m'},{v:'>25',i:'🌿',l:'Over 25 m'}])}
     <div class="q">Estimated water tube needed</div>
     <div class="tip" id="tubeest">${tubeEstimateText()}</div>`;
   case 5: return `
@@ -241,13 +289,14 @@ function scene(){
       {v:'6-10',i:'🔌',l:'6–10 m',s:'₹ 750'},
       {v:'11-20',i:'🔌',l:'11–20 m',s:'₹ 1,000'},
       {v:'>20',i:'🔌',l:'Over 20 m',s:'₹ 1,250'}])}` : ''}
-    <div class="q">Would you like a Battery power option?</div>${cards('backup',[
-      {v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}
-    ${S.backup==='yes'?`<div class="q">Which option?</div>${cards('battery',[
-      {v:'plugin',i:'🔋',l:'Mains-charged battery',s:'Plug-in rechargeable'},
-      {v:'solar',i:'☀️',l:'Solar'},
-      {v:'ups',i:'⚡',l:'UPS'},
-      {v:'unsure',i:'❔',l:'Not sure'}])}`:''}`;
+    ${powerDone() ? `
+      <div class="q">Would you like a Battery powered option?</div>${cards('backup',[
+        {v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}
+      ${S.backup==='yes' ? `<div class="q">Which option would you prefer?</div>${cards('battery',[
+        {v:'plugin',i:'🔌',l:'Rechargeable'},
+        {v:'solar',i:'☀️',l:'Solar Powered'},
+        {v:'ups',i:'⚡',l:'UPS'},
+        {v:'unsure',i:'❔',l:'Not sure'}])}` : ''}` : ''}`;
   case 3: return `
     <h2>Tell us about your plants</h2>
     <p class="story">Type your total number of pots, then count how many fall in each water-need group. Plants in the same group share an outlet.</p>
@@ -255,7 +304,6 @@ function scene(){
     <div class="tip" id="potcheck">${potCheck()}</div>
     <div class="split-head"><span>Water need</span><span>Pots</span><span>Outlets</span></div>
     ${CATS.map(([k,l]) => splitRow(k,l)).join('')}
-    <div class="tip">Outlets are rounded up: High 2 pots, Medium 3 pots and Low 4 pots per outlet.</div>
     <div style="text-align:center;margin-top:14px"><img id="hwimg" alt="" src="${hwSrc()}" style="height:120px;${hwSrc()?'':'display:none'}"></div>
     <div class="sum">
       <div><span>Total outlets required</span><span id="totalOutlets">${outletsFor()}</span></div>
@@ -264,8 +312,16 @@ function scene(){
   case 6: return `
     <h2>Anything extra?</h2>
     <p class="story">Pick any extras that would help your plants.</p>
-    <div class="cards">${[['moisture','📊','Moisture sensors'],['camera','📷','Camera'],['fertiliser','🧪','Water-soluble fertiliser'],['misting','💦','Misting'],['booster',ICON.pump,'Booster pump'],['enclosure','🛡️','Fully weatherproof enclosure'],['stand_ground',IMG('ground',70),'Ground spike stand'],['stand_foldable',IMG('foldable',70),'Foldable stand']]
-      .map(([k,i,l])=>`<button type="button" class="card ${S.addons.includes(k)?'on':''}" data-m="${k}"><span class="ic">${i}</span><b>${l}</b></button>`).join('')}</div>
+    <div class="cards">${[
+        ['moisture','📊','Moisture sensors',''],
+        ['camera','📷','Surveillance',''],
+        ['fertiliser','🧪','Water-soluble fertiliser',''],
+        ['misting','💦','Misting',''],
+        ['booster',ICON.pump,'Booster pump',''],
+        ['enclosure','🛡️','Fully weatherproof enclosure',''],
+        ['stand_ground',IMG('ground',70),'Ground spike stand','A self-standing stand that can be dug into the soil.'],
+        ['stand_foldable',IMG('foldable',70),'Foldable stand','A self-standing model stand that can be folded.']]
+      .map(([k,i,l,d])=>`<button type="button" class="card ${S.addons.includes(k)?'on':''}" data-m="${k}"><span class="ic">${i}</span><b>${l}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>
     ${txt('addonOther','Anything else? (optional)','Describe it')}`;
   case 7: return `
     <h2>How would you like to buy?</h2>
@@ -273,7 +329,10 @@ function scene(){
     <div class="q">Plan</div>${cards('plan',[
       {v:'buy',i:'🛒',l:'One-time purchase',s:'Add the options below if you want'},
       {v:'sub',i:ICON.sub,l:'Subscription',s:'Price includes service'}])}
-    ${S.plan==='buy'?`${check('amc','Annual maintenance contract (AMC)')}${check('appPlan','Monthly app plan')}`:''}
+    ${S.plan==='buy' ? `
+      <div class="opt-row">${check('amc','Annual Maintenance Contract')}${infoBtn('amc')}</div>
+      <div class="opt-row">${check('appPlan','Monthly App plan')}${infoBtn('app')}</div>` : ''}
+    ${S.plan==='sub' ? subTermsHtml() : ''}
     <div class="tip">Final pricing and terms are confirmed in your quotation by email.</div>`;
   case 8: return `
     <h2>Almost there. Who should we send your plan to?</h2>
@@ -310,7 +369,7 @@ function priceParts(){
   if(S.backup==='yes') items.push(['Battery power', PRICE.backup]);
   if(S.backup==='yes' && S.battery==='solar') items.push(['Solar', PRICE.solar]);
   if(S.cableOk==='yes'){
-    const metres = +S.cableLength || 0;
+    const metres = CABLE_M[S.cableLength] || 0;
     const rate = PRICE.cable_perMetre;
     items.push([`Control cable to next balcony (${metres} m)`, rate == null ? null : metres * rate]);
   }
@@ -320,24 +379,40 @@ function priceParts(){
     if(k==='moisture') items.push([`Moisture sensors (${tier})`, PRICE['moisture_'+tier]]);
     else items.push([{camera:'Camera', fertiliser:'Water-soluble fertiliser', misting:'Misting', booster:'Booster pump', enclosure:'Fully weatherproof enclosure', stand_ground:'Ground spike stand', stand_foldable:'Foldable stand'}[k] || k, PRICE['addon_'+k]]);
   });
-  if(S.plan==='buy' && S.amc) items.push([`Annual maintenance contract (${tier})`, PRICE['amc_'+tier]]);
-  if(S.plan==='buy' && S.appPlan) items.push(['Monthly app plan', PRICE.appPlan]);
-  if(S.plan==='sub') items.push([`Subscription (${tier})`, PRICE['subscription_'+tier]]);
+  if(S.plan==='buy' && S.amc) items.push([`Annual Maintenance Contract (${tier})`, PRICE['amc_'+tier]]);
+  if(S.plan==='buy' && S.appPlan) items.push(['Monthly App plan', PRICE.appPlan]);
+  if(S.plan==='sub' && SUB[tier] && SUB[tier][S.term]){
+    items.push([`Subscription, ${S.term} month${S.term==='1'?'':'s'} (${tier})`, SUB[tier][S.term]]);
+    items.push([`Refundable deposit (${tier})`, DEPOSIT[tier]]);
+    items.push([`Installation, one-time (${tier})`, INSTALL[tier]]);
+  }
   const pending = items.some(([,p]) => p===null || p===undefined);
   return {tier, outlets, items, pending, custom:false};
 }
 
 function summaryText(){
-  return [
-    `Site: ${S.site}${S.siteOther?' ('+S.siteOther+')':''}`,
+  const t = priceParts();
+  const sum = t.items.filter(([,v]) => v != null).reduce((a,[,v]) => a + v, 0);
+  const onReq = t.items.some(([,v]) => v == null);
+  const total = t.custom ? 'custom quote' : (sum.toLocaleString('en-IN') + ' INR' + (onReq ? ' plus items on request' : ''));
+  const lines = [
+    `Site: ${S.site}${S.siteOther?' ('+S.siteOther+')':''}${homeSite() ? ', '+(S.space||'')+(S.balconies?', '+S.balconies+' balcony(ies)':'') : ''}`,
+    S.sqft ? `Area: ${S.sqft} sq ft` : null,
+    homeSite() ? `Floor: ${S.floor} of ${S.floors} floors` : null,
+    S.adjacent ? `Balconies adjacent: ${S.adjacent}${S.direction?', facing '+S.direction:''}${S.cableOk?', control cable '+S.cableOk+(S.cableLength?' ('+S.cableLength+' m apart)':''):''}` : null,
     `Operation: ${S.op} / Control: ${S.control}`,
-    `Water: ${S.source}${S.tank?' '+S.tank+' L':''}, first plant ${S.dFirst} m, last plant ${S.dLast} m, water tube ${tubeLength() || 0} m`,
-    `Power point: ${S.power}${S.dPower?' ('+S.dPower+' m)':''}`,
-    `Plants: ${S.pots} (High ${S.hi||0}, Medium ${S.med||0}, Low ${S.lo||0}), outlets ${outletsFor()}, spacing ${S.spacing} m`,
+    `Water: ${S.source}${S.sourceOther?' ('+S.sourceOther+')':''}${S.tank?', tank '+S.tank+' L':''}, first plant ${S.dFirst} m, last plant ${S.dLast} m`,
+    `Plants: ${S.pots} (High ${S.hi||0}, Medium ${S.med||0}, Low ${S.lo||0}), spacing ${S.spacing} m`,
+    `Outlets: ${outletsFor()}, hardware ${hardwareText()}`,
+    `Water tube (estimated): ${tubeLength() ?? 'n/a'} m`,
+    `Power point: ${S.power}${S.dPower?', distance '+S.dPower+' m':''}${S.powerArrange?', '+(S.powerArrange==='us'?'arranged by us':'customer arranges'):''}${S.dSocket?', nearest socket '+S.dSocket+' m':''}`,
+    `Battery: ${S.backup||'n/a'}${S.battery?', '+S.battery:''}`,
     `Extras: ${S.addons.join(', ')||'none'}${S.addonOther?' ('+S.addonOther+')':''}`,
-    `Plan: ${S.plan}`,
-    `Balconies adjacent: ${S.adjacent||'not answered'}${S.direction?', facing '+S.direction:''}${S.cableOk?', control cable run: '+S.cableOk+(S.cableLength?' ('+S.cableLength+' m)':''):''}`
-  ].join('\n');
+    `Plan: ${S.plan||'n/a'}${S.plan==='sub' && S.term ? ' ('+S.term+' months)' : ''}${S.amc?', AMC':''}${S.appPlan?', app plan':''}`,
+    `Estimated total: ${total}`,
+    ...t.items.map(([l,v]) => `  ${l}: ${v==null ? 'on request' : 'INR ' + v.toLocaleString('en-IN')}`)
+  ];
+  return lines.filter(Boolean).join('\n');
 }
 
 function resultHtml(){
@@ -364,13 +439,13 @@ function validate(){
   case 1:
     if(!S.site) return 'Please choose a site type.';
     if(S.site==='Other' && !S.siteOther.trim()) return 'Please describe your site.';
-    if(S.site==='Flat' && !S.space) return 'Please choose balconies or garden.';
-    if(S.site==='Flat' && S.space==='balcony' && !BALCONY_OPTS.some(o => o.v === S.balconies)) return 'Please choose the number of balconies.';
-    if(S.site==='Flat' && S.space==='balcony' && S.adjacent==='no' && !S.direction) return 'Please say which way the balconies face.';
-    if(S.site==='Flat' && S.space==='balcony' && S.direction==='same' && !S.cableOk) return 'Please say whether a control cable can run outside to the next balcony.';
-    if(S.site==='Flat' && S.space==='balcony' && S.cableOk==='yes' && !(+S.cableLength>0)) return 'Please enter the approximate cable length in metres.';
-    if(((S.site && S.site!=='Flat') || (S.site==='Flat' && S.space==='garden')) && !(+S.sqft>0)) return 'Please enter the area in sq ft.';
-    if(!S.floor || !S.floors) return 'Please enter your floor and total floors.';
+    if(homeSite() && !S.space) return 'Please choose balconies or garden.';
+    if(homeSite() && S.space==='balcony' && !BALCONY_OPTS.some(o => o.v === S.balconies)) return 'Please choose the number of balconies.';
+    if(homeSite() && S.space==='balcony' && S.balconies!=='1' && S.adjacent==='no' && !S.direction) return 'Please say which way the balconies face.';
+    if(homeSite() && S.space==='balcony' && S.direction==='same' && !S.cableOk) return 'Please say whether a control cable can run outside to the next balcony.';
+    if(homeSite() && S.space==='balcony' && S.cableOk==='yes' && !S.cableLength) return 'Please choose how far apart the balconies are.';
+    if(((S.site && !homeSite()) || (homeSite() && S.space==='garden')) && !(+S.sqft>0)) return 'Please enter the area in sq ft.';
+    if(homeSite() && (!S.floor || !S.floors)) return 'Please enter your floor and total floors.';
     return '';
   case 2: return !S.op ? 'Choose an operation type.' : !S.control ? 'Choose how you will control it.' : '';
   case 4:
@@ -386,8 +461,9 @@ function validate(){
     if(S.power==='yes' && !S.dPower) return 'Choose the distance to the power point.';
     if(S.power==='no' && !S.powerArrange) return 'Tell us who arranges the power point.';
     if(S.power==='no' && S.powerArrange==='us' && !S.dSocket) return 'Choose the distance to the nearest power socket.';
-    if(!S.backup) return 'Tell us whether you want a backup.';
-    if(S.backup==='yes' && !S.battery) return 'Tell us which battery option you want.';
+    if(!powerDone()) return '';
+    if(!S.backup) return 'Tell us whether you want a battery powered option.';
+    if(S.backup==='yes' && !S.battery) return 'Tell us which option you would prefer.';
     return '';
   case 3:
     if(!(+S.pots>0)) return 'Enter the total number of pots.';
@@ -395,6 +471,8 @@ function validate(){
     return '';
   case 7:
     if(!S.plan) return 'Choose a plan.';
+    if(S.plan==='sub' && !tierFor(outletsFor())) return 'Subscriptions are available for Basic, Plus and Pro systems.';
+    if(S.plan==='sub' && !S.term) return 'Choose a subscription term.';
     return '';
   case 8:
     if(!S.name.trim()) return 'Please enter your name.';
@@ -426,7 +504,7 @@ async function submitRequest(){
     const res = await fetch(API_URL, {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({name:S.name.trim(), email:S.email.trim(), consent:S.consent, details:summaryText()})
+      body: JSON.stringify({name:S.name.trim(), email:S.email.trim(), mobile:S.mobile.trim(), city:S.city.trim(), pin:S.pin.trim(), consent:S.consent, details:summaryText()})
     });
     const data = await res.json().catch(() => ({}));
     if(!res.ok || !data.ref) throw new Error('request failed');
@@ -452,8 +530,10 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-k]');
   if(c){
     S[c.dataset.k] = c.dataset.v;
-    if(c.dataset.k==='site' && c.dataset.v!=='Flat'){ S.space=null; }
+    if(c.dataset.k==='site' && !['Flat','Villa'].includes(c.dataset.v)){ S.space=null; }
     if(c.dataset.k==='adjacent' && c.dataset.v==='yes'){ S.direction=null; S.cableOk=null; }
+    if(c.dataset.k==='balconies' && c.dataset.v==='1'){ S.adjacent=null; S.direction=null; S.cableOk=null; S.cableLength=''; }
+    if(c.dataset.k==='cableOk' && c.dataset.v!=='yes'){ S.cableLength=''; }
     if(c.dataset.k==='direction' && c.dataset.v!=='same'){ S.cableOk=null; }
     render(); return;
   }
@@ -475,6 +555,13 @@ document.addEventListener('input', e => {
     if(['hi','med','lo','pots'].includes(b.dataset.b)) refreshSplit();
   }
 });
+// Information pop-ups: open on the (i) button, close when clicking elsewhere.
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.info');
+  if(btn){ e.preventDefault(); e.stopPropagation(); openInfo(btn.dataset.info); return; }
+  const box = document.getElementById('infobox');
+  if(box && !box.contains(e.target)) box.remove();
+}, true);
 // Shown only in the owner's browser (set by the price page after sign-in).
 if(localStorage.getItem('neeroOwner') === '1') document.getElementById('owner-link').hidden = false;
 loadPrices();
