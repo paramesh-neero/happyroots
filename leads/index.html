@@ -56,7 +56,7 @@
       <label>Status
         <select id="filter">
           <option value="">All</option>
-          <option>New</option><option>Contacted</option><option>Survey booked</option><option>Quoted</option><option>Closed</option>
+          <option>New</option><option>Contacted</option><option>Survey booked</option><option>Quoted</option><option>Closed</option><option>Archived</option>
         </select>
       </label>
       <button id="reload" class="ghost">Refresh</button>
@@ -76,6 +76,15 @@
         <select id="d-status"></select>
       </label>
       <button id="d-save" style="margin-left:8px">Save status</button>
+      <button id="d-archive" class="ghost" style="margin-left:8px">Archive</button>
+
+      <div style="margin-top:12px">
+        <label><input type="checkbox" id="d-keep" style="width:auto"> Active lead (keep, no automatic clean-up)</label>
+        <div id="d-expiry" style="color:var(--mut);font-size:.88rem;margin-top:4px"></div>
+      </div>
+      <div style="margin-top:12px">
+        <button id="d-delete" class="ghost hidden" style="color:#a12a2a;border-color:#a12a2a">Delete permanently</button>
+      </div>
 
       <h2 style="margin-top:18px">Notes</h2>
       <ul class="notes" id="d-notes"></ul>
@@ -94,7 +103,7 @@ const CFG = {
   redirect: 'https://neer-o.com/leads/',
   api: 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com'
 };
-const STATUSES = ['New', 'Contacted', 'Survey booked', 'Quoted', 'Closed'];
+const STATUSES = ['New', 'Contacted', 'Survey booked', 'Quoted', 'Closed', 'Archived'];
 const $ = s => document.querySelector(s);
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomString = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -183,7 +192,8 @@ async function api(path, options = {}) {
 
 function renderRows() {
   const f = $('#filter').value;
-  const list = leads.filter(l => !f || l.status === f);
+  // "All" hides archived requests; choose "Archived" in the filter to see them.
+  const list = leads.filter(l => f ? l.status === f : l.status !== 'Archived');
   $('#count').textContent = list.length + ' of ' + leads.length + ' requests';
   $('#rows').innerHTML = list.length ? list.map(l => `
     <tr class="row" data-ref="${esc(l.ref)}">
@@ -216,8 +226,50 @@ function openLead(ref) {
   $('#d-details').textContent = current.details || '';
   $('#d-status').innerHTML = STATUSES.map(s => `<option ${s === current.status ? 'selected' : ''}>${s}</option>`).join('');
   renderNotes();
+  refreshDetailControls();
   $('#d-msg').textContent = '';
   $('#detail').scrollIntoView({ behavior: 'smooth' });
+}
+
+function refreshDetailControls() {
+  $('#d-keep').checked = !!current.keep_active;
+  $('#d-expiry').textContent = current.keep_active
+    ? 'Active: not removed automatically.'
+    : (current.expires_at ? 'Removed automatically on ' + new Date(current.expires_at * 1000).toLocaleDateString('en-IN') + '.' : '');
+  $('#d-delete').classList.toggle('hidden', current.status !== 'Archived');
+}
+
+async function saveKeep() {
+  const keep = $('#d-keep').checked;
+  $('#d-msg').className = 'msg';
+  $('#d-msg').textContent = 'Saving…';
+  try {
+    await api('/leads/' + encodeURIComponent(current.ref), { method: 'PUT', body: JSON.stringify({ keep }) });
+    current.keep_active = keep;
+    if (keep) delete current.expires_at;
+    else current.expires_at = Math.floor(Date.now() / 1000) + 365 * 86400;
+    refreshDetailControls();
+    $('#d-msg').className = 'msg ok';
+    $('#d-msg').textContent = keep ? 'Marked as active.' : 'Active tick removed. The lead now has a fresh one-year period.';
+  } catch (e) {
+    $('#d-keep').checked = !keep;
+    $('#d-msg').className = 'msg bad';
+    $('#d-msg').textContent = 'Could not save. Try again.';
+  }
+}
+
+async function deleteLead() {
+  if (!confirm('Permanently delete this lead? This cannot be undone.')) return;
+  try {
+    await api('/leads/' + encodeURIComponent(current.ref), { method: 'DELETE' });
+    leads = leads.filter(l => l.ref !== current.ref);
+    current = null;
+    $('#detail').classList.add('hidden');
+    renderRows();
+  } catch (e) {
+    $('#d-msg').className = 'msg bad';
+    $('#d-msg').textContent = 'Could not delete. Archive the lead first, then try again.';
+  }
 }
 
 function renderNotes() {
@@ -234,12 +286,23 @@ async function saveStatus() {
   try {
     await api('/leads/' + encodeURIComponent(current.ref), { method: 'PUT', body: JSON.stringify({ status }) });
     current.status = status;
+    refreshDetailControls();
     renderRows();
     $('#d-msg').className = 'msg ok';
     $('#d-msg').textContent = 'Status saved.';
   } catch (e) {
     $('#d-msg').className = 'msg bad';
     $('#d-msg').textContent = 'Could not save the status. Try again.';
+  }
+}
+
+async function archiveLead() {
+  if (!confirm('Archive this request? It will be hidden from the list. You can restore it later from the Archived filter.')) return;
+  $('#d-status').value = 'Archived';
+  await saveStatus();
+  if (current && current.status === 'Archived') {
+    $('#detail').classList.add('hidden');
+    current = null;
   }
 }
 
@@ -305,6 +368,9 @@ async function addNote() {
     if (row) openLead(row.dataset.ref);
   };
   $('#d-save').onclick = saveStatus;
+  $('#d-archive').onclick = archiveLead;
+  $('#d-keep').onchange = saveKeep;
+  $('#d-delete').onclick = deleteLead;
   $('#d-add-note').onclick = addNote;
   await loadLeads();
 })();
