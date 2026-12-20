@@ -68,10 +68,18 @@ footer{color:var(--mut);font-size:.85rem;text-align:center;margin:18px 0}
 const PRICE_API = 'https://3mjp1x6yzk.execute-api.ap-south-1.amazonaws.com';
 const MODELS = ['Basic','Plus','Pro'];
 const PRICE = {};
-[...MODELS.flatMap(m => [`tier_${m}`, `moisture_${m}`, `subscription_${m}`, `amc_${m}`]),
+[...MODELS.flatMap(m => [`tier_${m}`, `moisture_${m}`, `amc_${m}`]),
  'tank_30','tank_100','addon_camera','addon_fertiliser','addon_misting','addon_booster','addon_enclosure','addon_stand_ground','addon_stand_foldable',
  'powerArrange','backup','solar','appPlan','cable_perMetre','tube_perMetre'].forEach(k => PRICE[k] = null);
 PRICE.appPlan = 149;   // monthly app plan, INR (can be changed on the owner price page)
+// Fixed prices from the owner price list. These are the defaults until the owner changes them.
+Object.assign(PRICE, {
+  power_cable_5: 200, power_cable_10: 300, power_cable_20: 400,
+  socket_5: 500, socket_10: 750, socket_20: 1000, socket_30: 1250,
+  sub_basic_1: 499,
+  sub_plus_3: 2997, sub_plus_6: 5994, sub_plus_12: 11099,
+  sub_pro_3: 4497, sub_pro_6: 8994, sub_pro_12: 16649
+});
 PRICE.appPlan = 149;   // monthly app plan, INR (can be changed on the owner price page)
 
 async function loadPrices(){
@@ -135,11 +143,13 @@ function splitRow(k, label){
     <input type="number" id="out-${k}" value="${outletsOf(k)}" readonly tabindex="-1" class="ro" aria-label="Outlets for ${label}">
   </div>`;
 }
-// Fixed prices in INR (not from the price list).
-const POWER_CABLE = {'<2':0, '2-5':200, '5-10':300, '>10':400};          // cable from power point to controller
-const SOCKET_ARRANGE = {'<5':500, '6-10':750, '11-20':1000, '>20':1250}; // we arrange the power point
-// Plan prices from Watering Service Proposal V5 (INR, excluding GST).
-const SUB = {Basic:{'1':499}, Plus:{'3':2997,'6':5994,'12':11099}, Pro:{'3':4497,'6':8994,'12':16649}};
+// Power cable and power point bands (distance -> price key). Prices come from PRICE.
+const POWER_CABLE_BANDS = {'<2':null, '2-5':'power_cable_5', '5-10':'power_cable_10', '10-20':'power_cable_20'};
+const SOCKET_BANDS = {'<5':'socket_5', '6-10':'socket_10', '11-20':'socket_20', '21-30':'socket_30'};
+// Default plan prices from Watering Service Proposal V5 (INR, excluding GST). The owner price list overrides them.
+const SUB_TERMS = {Basic:['1'], Plus:['3','6','12'], Pro:['3','6','12']};  // subscription terms per system
+const subPrice = (t, m) => PRICE[`sub_${t.toLowerCase()}_${m}`];  // amounts from the owner price list
+const rs = k => PRICE[k] == null ? 'On request' : '₹ ' + PRICE[k].toLocaleString('en-IN');  // card label from the price list
 const DEPOSIT = {Basic:2500, Plus:5000, Pro:7500};   // refundable
 const INSTALL = {Basic:500, Plus:750, Pro:1000};     // one-time, not refunded
 const CABLE_M = {'<5':5, '6-15':15, '16-25':25, '>25':30};  // control cable length used for costing
@@ -188,8 +198,8 @@ function subTermsHtml(){
   const t = tierFor(outletsFor());
   if(!t) return '<div class="tip">Subscriptions are available for Basic, Plus and Pro systems. For a custom system, please contact us.</div>';
   if(t === 'Basic') S.term = '1';
-  if(!SUB[t][S.term]) S.term = null;
-  const opts = Object.keys(SUB[t]).map(m => ({v:m, i:'📅', l: m==='1' ? '1 month' : m+' months', s:'₹ '+SUB[t][m].toLocaleString('en-IN')}));
+  if(!SUB_TERMS[t].includes(S.term)) S.term = null;
+  const opts = SUB_TERMS[t].map(m => ({v:m, i:'📅', l: m==='1' ? '1 month' : m+' months', s: subPrice(t,m)==null ? 'On request' : '₹ '+subPrice(t,m).toLocaleString('en-IN')}));
   return `<div class="q">Subscription term (${t} system)</div>${cards('term', opts)}
     <div class="tip">Includes a refundable deposit of ₹${DEPOSIT[t].toLocaleString('en-IN')} and a one-time installation charge of ₹${INSTALL[t].toLocaleString('en-IN')}. Prices exclude GST (18%).</div>`;
 }
@@ -278,17 +288,19 @@ function scene(){
       {v:'yes',i:'⚡',l:'Yes'},{v:'no',i:'🚫',l:'No'}])}
     ${S.power==='yes'?`<div class="q">Distance from the power point to the controller</div>${cards('dPower',[
       {v:'<2',i:'🔌',l:'Under 2 m',s:'Included'},
-      {v:'2-5',i:'🔌',l:'2–5 m',s:'₹ 200 cable'},
-      {v:'5-10',i:'🔌',l:'5–10 m',s:'₹ 300 cable'},
-      {v:'>10',i:'🔌',l:'Over 10 m',s:'₹ 400 cable'}])}`:''}
+      {v:'2-5',i:'🔌',l:'2–5 m',s:rs('power_cable_5')},
+      {v:'5-10',i:'🔌',l:'6–10 m',s:rs('power_cable_10')},
+      {v:'10-20',i:'🔌',l:'11–20 m',s:rs('power_cable_20')},
+      {v:'>20',i:'🔌',l:'Over 20 m',s:'On request'}])}`:''}
     ${S.power==='no'?`<div class="q">Who arranges the power point?</div>${cards('powerArrange',[
       {v:'us',i:'🛠️',l:'Arrange it for me',s:'Quoted separately'},{v:'me',i:'🙋',l:'I will arrange it'}])}`:''}
     ${S.power==='no' && S.powerArrange==='us' ? `<div class="q">How far is the nearest power socket?</div>
       <div class="tip"><strong>A 3-pin power socket is required.</strong></div>${cards('dSocket',[
-      {v:'<5',i:'🔌',l:'Under 5 m',s:'₹ 500'},
-      {v:'6-10',i:'🔌',l:'6–10 m',s:'₹ 750'},
-      {v:'11-20',i:'🔌',l:'11–20 m',s:'₹ 1,000'},
-      {v:'>20',i:'🔌',l:'Over 20 m',s:'₹ 1,250'}])}` : ''}
+      {v:'<5',i:'🔌',l:'Up to 5 m',s:rs('socket_5')},
+      {v:'6-10',i:'🔌',l:'6–10 m',s:rs('socket_10')},
+      {v:'11-20',i:'🔌',l:'11–20 m',s:rs('socket_20')},
+      {v:'21-30',i:'🔌',l:'21–30 m',s:rs('socket_30')},
+      {v:'>30',i:'🔌',l:'Over 30 m',s:'On request'}])}` : ''}
     ${powerDone() ? `
       <div class="q">Would you like a Battery powered option?</div>${cards('backup',[
         {v:'yes',i:'🔋',l:'Yes'},{v:'no',i:'➖',l:'No'}])}
@@ -364,14 +376,20 @@ function priceParts(){
   if(!tier) return {tier:null, outlets, items:[], pending:true, custom:true};
   items.push([`${tier} system`, PRICE['tier_'+tier]]);
   if(S.source==='tank' && (S.tank==='30'||S.tank==='100')) items.push([`${S.tank} L tank`, PRICE['tank_'+S.tank]]);
-  if(S.power==='yes' && POWER_CABLE[S.dPower]) items.push(['Power cable', POWER_CABLE[S.dPower]]);
-  if(S.power==='no' && S.powerArrange==='us' && S.dSocket) items.push(['Power point arranged by us', SOCKET_ARRANGE[S.dSocket]]);
+  if(S.power==='yes' && S.dPower && S.dPower!=='<2'){
+    if(S.dPower==='>20') items.push(['Power cable over 20 m (cost will be more than ₹400)', null]);
+    else items.push(['Power cable', PRICE[POWER_CABLE_BANDS[S.dPower]]]);
+  }
+  if(S.power==='no' && S.powerArrange==='us' && S.dSocket){
+    if(S.dSocket==='>30') items.push(['Power point over 30 m (cost will be more than ₹1,250)', null]);
+    else items.push(['Power point arranged by us', PRICE[SOCKET_BANDS[S.dSocket]]]);
+  }
   if(S.backup==='yes') items.push(['Battery power', PRICE.backup]);
   if(S.backup==='yes' && S.battery==='solar') items.push(['Solar', PRICE.solar]);
   if(S.cableOk==='yes'){
     const metres = CABLE_M[S.cableLength] || 0;
     const rate = PRICE.cable_perMetre;
-    items.push([`Control cable to next balcony (${metres} m)`, rate == null ? null : metres * rate]);
+    items.push([`10 core control cable to next balcony (${metres} m)`, rate == null ? null : metres * rate]);
   }
   const tubeM = tubeLength() || 0;
   items.push([`Water tube (${tubeM} m)`, PRICE.tube_perMetre == null ? null : tubeM * PRICE.tube_perMetre]);
@@ -381,8 +399,8 @@ function priceParts(){
   });
   if(S.plan==='buy' && S.amc) items.push([`Annual Maintenance Contract (${tier})`, PRICE['amc_'+tier]]);
   if(S.plan==='buy' && S.appPlan) items.push(['Monthly App plan', PRICE.appPlan]);
-  if(S.plan==='sub' && SUB[tier] && SUB[tier][S.term]){
-    items.push([`Subscription, ${S.term} month${S.term==='1'?'':'s'} (${tier})`, SUB[tier][S.term]]);
+  if(S.plan==='sub' && S.term && SUB_TERMS[tier] && SUB_TERMS[tier].includes(S.term)){
+    items.push([`Subscription, ${S.term} month${S.term==='1'?'':'s'} (${tier})`, subPrice(tier, S.term)]);
     items.push([`Refundable deposit (${tier})`, DEPOSIT[tier]]);
     items.push([`Installation, one-time (${tier})`, INSTALL[tier]]);
   }
