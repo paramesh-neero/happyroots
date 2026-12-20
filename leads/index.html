@@ -61,6 +61,7 @@
         </select>
       </label>
       <button id="reload" class="ghost">Refresh</button>
+      <button id="export" class="ghost">Export CSV</button>
       <span class="count" id="count"></span>
     </div>
     <table>
@@ -84,6 +85,7 @@
         <div id="d-expiry" style="color:var(--mut);font-size:.88rem;margin-top:4px"></div>
       </div>
       <div style="margin-top:12px">
+        <button id="d-download" class="ghost" style="margin-right:8px">Download request</button>
         <button id="d-delete" class="ghost hidden" style="color:#a12a2a;border-color:#a12a2a">Delete permanently</button>
       </div>
 
@@ -191,10 +193,79 @@ async function api(path, options = {}) {
   return data;
 }
 
+function visibleLeads() {
+  const f = $('#filter').value;
+  return leads.filter(l => f ? l.status === f : l.status !== 'Archived');
+}
+
+function fmtDate(v) { return v ? new Date(v).toLocaleString('en-IN') : ''; }
+function fmtDay(ms) { return ms ? new Date(ms).toLocaleDateString('en-IN') : ''; }
+function expiryOf(l) {
+  if (l.keep_active) return 'Not removed (active)';
+  return l.expires_at ? fmtDay(l.expires_at * 1000) : '';
+}
+
+function saveFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadLead() {
+  if (!current) return;
+  const who = claims(idToken).email || 'unknown';
+  const notes = (current.notes || []).map(n => `- ${fmtDate(n.at)} · ${n.by || ''}: ${n.text}`).join('\n') || 'None';
+  const text = [
+    'NeeR-O Request Tracker',
+    '',
+    'Reference: ' + current.ref,
+    'Received: ' + fmtDate(current.created_at),
+    'Name: ' + (current.name || ''),
+    'Email: ' + (current.email || ''),
+    'Mobile: ' + (current.mobile || ''),
+    'City: ' + (current.city || ''),
+    'PIN: ' + (current.pin || ''),
+    'Status: ' + (current.status || ''),
+    'Kept as active: ' + (current.keep_active ? 'Yes' : 'No'),
+    'Removed automatically on: ' + (expiryOf(current) || '-'),
+    '',
+    'Details:',
+    current.details || '-',
+    '',
+    'Notes:',
+    notes,
+    '',
+    'Downloaded by ' + who + ' on ' + new Date().toLocaleString('en-IN')
+  ].join('\n');
+  saveFile(current.ref + '.txt', text, 'text/plain;charset=utf-8');
+}
+
+function csvCell(v) { return '"' + String(v ?? '').replace(/"/g, '""') + '"'; }
+
+function exportCsv() {
+  const list = visibleLeads();
+  if (!list.length) return;
+  const head = ['Reference', 'Received', 'Name', 'Email', 'Mobile', 'City', 'PIN', 'Status',
+    'Kept as active', 'Removed automatically on', 'Details', 'Notes'];
+  const rows = list.map(l => [
+    l.ref, fmtDate(l.created_at), l.name, l.email, l.mobile, l.city, l.pin, l.status,
+    l.keep_active ? 'Yes' : 'No', expiryOf(l), l.details,
+    (l.notes || []).map(n => `${fmtDate(n.at)} (${n.by || ''}): ${n.text}`).join(' | ')
+  ].map(csvCell).join(','));
+  const csv = '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\r\n');
+  const f = ($('#filter').value || 'all').toLowerCase().replace(/\s+/g, '-');
+  saveFile('NeeR-O-requests-' + f + '-' + new Date().toISOString().slice(0, 10) + '.csv', csv, 'text/csv;charset=utf-8');
+}
+
 function renderRows() {
   const f = $('#filter').value;
   // "All" hides archived requests; choose "Archived" in the filter to see them.
-  const list = leads.filter(l => f ? l.status === f : l.status !== 'Archived');
+  const list = visibleLeads();
   $('#count').textContent = list.length + ' of ' + leads.length + ' requests';
   $('#rows').innerHTML = list.length ? list.map(l => `
     <tr class="row" data-ref="${esc(l.ref)}">
@@ -372,6 +443,8 @@ async function addNote() {
   $('#d-archive').onclick = archiveLead;
   $('#d-keep').onchange = saveKeep;
   $('#d-delete').onclick = deleteLead;
+  $('#d-download').onclick = downloadLead;
+  $('#export').onclick = exportCsv;
   $('#d-add-note').onclick = addNote;
   await loadLeads();
 })();
