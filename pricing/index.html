@@ -172,15 +172,28 @@ async function save() {
   const changed = [...document.querySelectorAll('input[data-key]')]
     .filter(i => i.value !== i.dataset.orig);
   let failed = 0;
-  for (const i of changed) {
-    const value = i.value === '' ? null : Number(i.value);
-    const r = await fetch(CFG.api + '/prices/' + encodeURIComponent(i.dataset.key), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
-      body: JSON.stringify({ value })
-    });
-    if (r.ok) i.dataset.orig = i.value; else failed++;
-  }
+  let done = 0;
+  const queue = [...changed];
+  // Send up to 6 prices at a time instead of one after another.
+  const worker = async () => {
+    while (queue.length) {
+      const i = queue.shift();
+      const value = i.value === '' ? null : Number(i.value);
+      try {
+        const r = await fetch(CFG.api + '/prices/' + encodeURIComponent(i.dataset.key), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
+          body: JSON.stringify({ value })
+        });
+        if (r.ok) i.dataset.orig = i.value; else failed++;
+      } catch (e) {
+        failed++;
+      }
+      done++;
+      msg.textContent = 'Saving… ' + done + ' of ' + changed.length;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, changed.length) }, worker));
   if (failed) {
     msg.className = 'msg bad';
     msg.textContent = failed + ' price(s) could not be saved. Check the values, or sign in again if the session expired.';
