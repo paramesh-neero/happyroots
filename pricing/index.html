@@ -194,7 +194,7 @@ async function save() {
   }
   const changed = [...document.querySelectorAll('input[data-key]')]
     .filter(i => i.value !== i.dataset.orig);
-  let failed = 0;
+  const failedKeys = [];
   let done = 0;
   const queue = [...changed];
   // Send up to 6 prices at a time instead of one after another.
@@ -208,18 +208,18 @@ async function save() {
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
           body: JSON.stringify({ value })
         });
-        if (r.ok) i.dataset.orig = i.value; else failed++;
+        if (r.ok) i.dataset.orig = i.value; else failedKeys.push(i.dataset.key + ' (' + r.status + ')');
       } catch (e) {
-        failed++;
+        failedKeys.push(i.dataset.key + ' (network)');
       }
       done++;
       msg.textContent = 'Saving… ' + done + ' of ' + changed.length;
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, changed.length) }, worker));
-  if (failed) {
+  if (failedKeys.length) {
     msg.className = 'msg bad';
-    msg.textContent = failed + ' price(s) could not be saved. Check the values, or sign in again if the session expired.';
+    msg.textContent = failedKeys.length + ' price(s) could not be saved: ' + failedKeys.join(', ') + '. Check these values (no negatives, under 1 crore, numbers only), or sign in again if the session expired.';
   } else {
     msg.className = 'msg ok';
     msg.textContent = changed.length ? 'Saved.' : 'Nothing to save.';
