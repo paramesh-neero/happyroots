@@ -42,10 +42,15 @@ body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:
 .comp.sel{box-shadow:0 0 0 3px #9fd3ae,0 0 0 5px var(--g),0 2px 6px rgba(0,0,0,.12)}
 .comp .ic{font-size:1.7rem;line-height:1}
 .comp .lbl{font-weight:600;color:var(--g2);padding:2px 4px 0}
-.comp .st{font-size:.75rem;color:var(--mut)}
+.comp .st{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:.8rem;font-weight:600;color:#1C4A2A;background:#fff;border-radius:999px;padding:3px 10px;box-shadow:0 0 0 1px #bcd3c2;z-index:2}
+.comp .st:empty{display:none}
 .comp .fill{position:absolute;left:8px;right:8px;bottom:8px;height:0;background:rgba(43,176,224,.55);border-radius:6px;transition:height 1.2s;pointer-events:none}
 .comp .trash{position:absolute;top:-10px;right:-10px;width:22px;height:22px;border-radius:50%;border:none;background:var(--r);color:#fff;cursor:pointer;font-size:11px;display:none;z-index:3;padding:0}
 .comp.sel .trash{display:block}
+.comp.watering{background:#e6f7fd;box-shadow:0 0 0 3px #2bb0e0,0 0 18px 4px rgba(43,176,224,.55),0 2px 6px rgba(0,0,0,.12);animation:wpulse 1.6s ease-in-out infinite}
+.comp.watering .lbl{color:#16789c}
+.comp.watering .st{color:#fff;background:#2bb0e0;box-shadow:none}
+@keyframes wpulse{50%{box-shadow:0 0 0 3px #2bb0e0,0 0 28px 8px rgba(43,176,224,.35),0 2px 6px rgba(0,0,0,.12)}}
 .port{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #333;cursor:pointer;z-index:2}
 .port.water{background:var(--b)}
 .port.cable{background:var(--o)}
@@ -374,7 +379,7 @@ function statusText(c, r) {
   if (c.type === 'tap') return c.on ? 'Water on' : 'Water off';
   if (c.type === 'power') return c.on ? 'Power on' : 'Power off';
   if (c.type === 'control') return (c.cfg.saved && c.cfg.enabled) ? 'Outlet 1 ready' : 'Not set up yet';
-  if (c.type === 'waterbox') return run ? (run.phase === 'signal' ? 'Signal on the way' : 'Valve open') : 'Valve closed';
+  if (c.type === 'waterbox') return run && run.phase === 'water' ? 'Watering' : '';
   if (c.type === 'pump') return run && run.phase === 'water' ? 'Pump running' : 'Pump waiting';
   if (c.type === 'pot') return potStatus(c);
   return '';
@@ -652,7 +657,7 @@ function renderAll() {
   comps.forEach(c => {
     const d = DEFS[c.type];
     const el = document.createElement('div');
-    el.className = 'comp' + (d.fitting ? ' fit' : '') + (selected === c.id ? ' sel' : '');
+    el.className = 'comp' + (d.fitting ? ' fit' : '') + (selected === c.id ? ' sel' : '') + (c.type === 'waterbox' && run && run.phase === 'water' ? ' watering' : '');
     el.dataset.id = c.id;
     el.style.left = c.x + 'px';
     el.style.top = c.y + 'px';
@@ -869,7 +874,7 @@ async function startWater() {
   running = true;
   run = {phase: 'signal'};
   const potAtStart = byType('pot');
-  if (potAtStart) { potAtStart.level = 0; potAtStart.watered = false; }
+  if (potAtStart) { potAtStart.level = 0; potAtStart.watered = false; paintPot(); }
   drawWires();
   updateAll();
 
@@ -880,7 +885,7 @@ async function startWater() {
     const sp = routeBetween(sg.ka, sg.kb), ss = segsOf(sp);
     return {pts: sp, segs: ss, total: ss.reduce((x, y) => x + y, 0), color: sg.color};
   });
-  await animate(800, t => {
+  await animate(1800, t => {
     sig.innerHTML = '';
     sigRoutes.forEach(sr => { const q = pointAt(sr.pts, sr.segs, t * sr.total); dot(sig, q.x, q.y, 7, sr.color); });
   });
@@ -889,7 +894,7 @@ async function startWater() {
   // 2. the valve (and pump) open, and the outlet water flows to the pot
   run.phase = 'water';
   drawWires();
-  updateAll();
+  renderAll();
   const g = document.createElementNS(NS, 'g');
   $('wires').appendChild(g);
   await animate(12000, t => {
