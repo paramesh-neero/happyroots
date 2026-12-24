@@ -13,10 +13,11 @@
 :root{--g:#2e6b3a;--g2:#1f4f2b;--b:#2bb0e0;--o:#e09a2b;--r:#d64545;--bg:#f2f8f4;--mut:#5b6b60}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:#1b1b1b}
-.intro{max-width:1200px;margin:0 auto;padding:10px 20px 0}
-.intro h1{margin:6px 0 0;color:var(--g);font-size:1.7rem}
-.intro p{margin:6px 0 0;color:var(--mut)}
-.back-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:2px solid #1C4A2A;color:#1C4A2A;text-decoration:none;font-size:1.2rem;font-weight:700}
+.site-header{padding:6px 16px !important}
+.intro{max-width:1200px;margin:0 auto;padding:4px 16px 0}
+.intro h1{margin:0;color:var(--g);font-size:1.5rem}
+.intro p{margin:2px 0 0;color:var(--mut);font-size:.92rem}
+.back-btn{background:none;border:none;color:#1C4A2A;text-decoration:none;font-size:2.4rem;font-weight:900;line-height:1;padding:0 10px 0 0;display:inline-block}
 .layout{display:grid;grid-template-columns:200px 1fr 260px;gap:14px;max-width:1200px;margin:12px auto;padding:0 20px}
 @media (max-width:900px){.layout{grid-template-columns:1fr}}
 .panel{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
@@ -77,7 +78,7 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 .scn-b:disabled{background:#fff;color:#7d9283;border-color:#cfe3d4}
 .scn-b small{display:block;font-weight:400;font-size:.72rem}
 .cimg{width:auto;max-width:92%;object-fit:contain;display:block;margin-top:6px}
-.simg{width:44px;height:44px;object-fit:contain;flex:none}
+.simg{width:58px;height:58px;object-fit:contain;flex:none}
 .comp.fit .ic{font-size:1.1rem}
 .comp.fit .lbl{font-size:.72rem}
 .comp.fit .st{display:none}
@@ -91,17 +92,29 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 .grp summary::before{content:'▸ ';}
 .grp[open] summary::before{content:'▾ ';}
 .grp-body{padding-top:4px}
-.sicon{width:44px;height:44px;flex:none;display:inline-block}
+.sicon{width:58px;height:58px;flex:none;display:inline-block}
 .sicon svg,.bicon svg{width:100%;height:100%;display:block}
-.bicon{width:52px;height:52px;margin:4px auto 0}
-.comp.fit .bicon{width:36px;height:36px}
+.bicon{width:66px;height:66px;margin:0 auto}
+.comp.fit .bicon{width:46px;height:46px}
 .comp.fit .lbl{font-size:.72rem}
+.modal{position:fixed;inset:0;background:rgba(20,40,25,.45);display:flex;align-items:center;justify-content:center;z-index:100;padding:12px}
+.modal.hidden{display:none !important}
+.phone{width:340px;max-width:100%;height:600px;max-height:94vh;background:#f4f8f5;border-radius:38px;border:10px solid #1f2a22;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.phone-top{background:#2e6b3a;color:#fff;padding:30px 20px 16px}
+.ptitle{font-size:1.2rem;font-weight:700}
+.psub{font-size:.85rem;opacity:.85}
+.phone-body{flex:1;overflow:auto;padding:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;font-size:.95rem}
+.row select,.row input[type=number]{width:120px;padding:8px;border:1px solid #bcd3c2;border-radius:10px;font-size:1rem}
+.row input[type=checkbox]{width:24px;height:24px;accent-color:#2e6b3a}
+.phone-foot{padding:12px 14px 18px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.phone-foot .btn{width:100%;margin:0}
 </style>
 </head>
 <body>
 <header class="site-header">
   <a class="back-btn" href="../" aria-label="Back">←</a>
-  <a class="brand" href="../" aria-label="HappyRoots home"><img src="../images/logo.png" alt="HappyRoots" width="139" height="100"></a>
+  <a class="brand" href="../" aria-label="HappyRoots home"><img src="../images/logo.png" alt="HappyRoots" width="96" height="69"></a>
 </header>
 <div class="intro">
   <h1>HappyRoots Simulator</h1>
@@ -128,29 +141,29 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
         <button class="btn alt" id="resetBtn">Clear the board</button>
         <span id="pendingTxt" style="color:var(--mut);font-size:.9rem;margin-top:6px"></span>
       </div>
-      <div id="cfgPanel" class="cfg hidden" style="margin-top:12px">
-        <h2>Control module: outlet 1</h2>
-        <label><input type="checkbox" id="cfgEnabled"> Outlet 1 on</label>
-        <label for="cfgStart">Start time</label>
-        <select id="cfgStart">
-          <option>06:00</option><option>07:00</option><option>18:00</option><option>19:00</option>
-        </select>
-        <label for="cfgSecs">Run for (seconds, 1 to 3600)</label>
-        <input type="number" id="cfgSecs" min="1" max="3600" value="5">
-        <div style="margin-top:8px"><button class="btn" id="cfgSave">Save settings</button></div>
-      </div>
     </div>
   </div>
 
   <div class="panel">
-    <h2>Live status</h2>
-    <div id="issues"></div>
-    <h2 style="margin-top:12px">Checklist</h2>
+    <h2>Checklist</h2>
     <div id="checks"></div>
+    <h2 style="margin-top:12px">Live status</h2>
+    <div id="issues"></div>
     <div id="msg" class="msg"></div>
   </div>
 </div>
 
+<div id="cfgPanel" class="modal hidden">
+  <div class="phone" role="dialog" aria-label="Control module settings">
+    <div class="phone-top"><div class="ptitle">Control module</div><div class="psub">Set up outlet 1</div></div>
+    <div class="phone-body">
+      <div class="row"><span>Outlet 1 on</span><input type="checkbox" id="cfgEnabled"></div>
+      <div class="row"><span>Start time</span><select id="cfgStart"><option>06:00</option><option>07:00</option><option>18:00</option><option>19:00</option></select></div>
+      <div class="row"><span>Run for (seconds, 1 to 3600)</span><input type="number" id="cfgSecs" min="1" max="3600" value="5"></div>
+    </div>
+    <div class="phone-foot"><button class="btn" id="cfgSave">Save settings</button><button class="btn alt" id="cfgClose">Close</button></div>
+  </div>
+</div>
 <p class="foot">This is a learning simulation. On a real HappyRoots the control module runs your schedule by itself, and it keeps time when Wi-Fi is off.</p>
 
 <footer class="site-footer"><div class="wrap">
@@ -307,15 +320,16 @@ function issuesFor(r) {
   const missing = STORE.filter(t => !byType(t));
   if (missing.length) out.push({lvl:'info', text:'Missing parts: ' + missing.map(t => DEFS[t].label).join(', ') + '. Drag them from the store.'});
   if (!r.parts) return out;
+  // same order as the checklist
   if (!r.powerLinked) out.push({lvl:'err', text:'Power supply is not connected to the control module. Join the red points.'});
   else if (!r.powerOn) out.push({lvl:'warn', text:'Power is OFF. Click the power supply to switch it on.'});
   if (!r.cable) out.push({lvl:'err', text:'Control cable is not linked. The control module cannot open the watering box valve.'});
   if (!r.tubeLinked) out.push({lvl:'err', text:'Tubing is incomplete. Water needs a path from the tap, through the booster pump (if fitted) and the watering box, to the pot.'});
+  if (r.pumpPlaced && !r.pumpSignal) out.push({lvl:'warn', text:'Booster pump is not running. Join the violet pump point on the control module to the pump.'});
   if (!r.config) out.push({lvl:'warn', text: r.outletSaved
       ? 'Outlet 1 is OFF. Click the control module, tick "Outlet 1 on" and save.'
-      : 'Outlet 1 is not set up. Click the control module, set it up and save.'});
+      : 'Outlet 1 is not set up. Click the control module, set it up and save in the pop-up.'});
   if (!r.valve) out.push({lvl:'warn', text:'Watering box valve is CLOSED. It opens only when power, cable and outlet settings are ready.'});
-  if (r.pumpPlaced && !r.pumpSignal) out.push({lvl:'warn', text:'Booster pump is not running. Join the orange pump point on the control module to the pump.'});
   if (!r.tap) out.push({lvl:'warn', text:'Water tap is OFF. The pipe is empty. Click the water tap to turn it on.'});
   return out;
 }
@@ -338,21 +352,21 @@ function renderIssues(r) {
 }
 function stepsFor(r) {
   const extra = r.pumpPlaced ? [{ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line and link it to the control module',
-    hint:'Join the tap-side tube to the pump inlet and the pump outlet to the watering box. Then join the orange pump point on the control module to the pump.'}] : [];
+    hint:'Join the tap-side tube to the pump inlet and the pump outlet to the watering box. Then join the violet pump point on the control module to the pump.'}] : [];
   const missing = STORE.filter(t => !byType(t)).map(t => DEFS[t].label);
   return [
-    {ok:r.parts, text:'Add all five parts from the store',
+    {ok:r.parts, text:'Add all required parts from the store',
      hint:'Drag the missing parts onto the board: ' + missing.join(', ') + '.'},
-    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot with tubing',
-     hint:'Click a blue point on one part, then a blue point on the next, to make a tube. The water has to pass through the watering box.'},
-    {ok:r.cable, text:'Link the control module to the watering box with the control cable',
+    {ok:r.power, text:'Connect the power supply to the control module and switch it on (click on the red connections as you want to connect)',
+     hint:'Click a red point on the power supply, then the red point on the control module. Then click the power supply to switch it on.'},
+    {ok:r.cable, text:'Link the control module to the watering box with the control cable (connect the orange connections)',
      hint:'Click an orange point on the control module, then the orange point on the watering box.'},
-    {ok:r.power, text:'Connect the power supply to the control module and switch it on',
-     hint:'Join the red point on the power supply to the red point on the control module. Then click the power supply to switch it on.'},
-    {ok:r.config, text:'Set up outlet 1 on the control module and save',
-     hint:'Click the control module, tick Outlet 1 on, choose a start time and a run time, then press Save settings.'},
+    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot with tubing (click on the blue connections as per the direction of water flow)',
+     hint:'Click a blue point on one part, then a blue point on the next, following the direction of the water. The water has to pass through the watering box.'},
     ...extra,
-    {ok:r.tap, text:'Turn the water tap on',
+    {ok:r.config, text:'Set up outlet 1 on the control module and save in the popup window.',
+     hint:'Click the control module, tick Outlet 1 on, choose a start time and a run time, then press Save settings.'},
+    {ok:r.tap, text:'Turn the water tap on by clicking on the water Tap.',
      hint:'The water pipe is off. Click the water tap to turn it on.'}
   ];
 }
@@ -396,7 +410,8 @@ function updateAll() {
 }
 
 /* ---------- control module settings ---------- */
-function updateCfg() {
+function updateCfg() {}
+function updateCfgOld() {
   const c = selected ? compById(selected) : null;
   const panel = $('cfgPanel');
   if (!c || c.type !== 'control') { panel.classList.add('hidden'); cfgFor = null; return; }
@@ -408,6 +423,15 @@ function updateCfg() {
     $('cfgSecs').value = c.cfg.secs;
   }
 }
+function openCfg(c) {
+  $('cfgEnabled').checked = c.cfg.enabled;
+  $('cfgStart').value = c.cfg.start;
+  $('cfgSecs').value = c.cfg.secs;
+  $('cfgPanel').classList.remove('hidden');
+}
+function closeCfg() { $('cfgPanel').classList.add('hidden'); }
+$('cfgClose').onclick = closeCfg;
+$('cfgPanel').addEventListener('click', e => { if (e.target.id === 'cfgPanel') closeCfg(); });
 $('cfgSave').onclick = () => {
   const c = byType('control');
   if (!c) return;
@@ -416,17 +440,29 @@ $('cfgSave').onclick = () => {
   c.cfg = {enabled: $('cfgEnabled').checked, start: $('cfgStart').value, secs, saved: true};
   setMsg(c.cfg.enabled ? 'Settings saved. Outlet 1 is ready.' : 'Settings saved. Tick "Outlet 1 on" to water the plant.',
          c.cfg.enabled ? 'good' : '');
+  closeCfg();
   renderAll();
 };
 
 /* ---------- placing, moving and removing parts ---------- */
+// standard places for the modules (L/C/R across, T/M/B down)
+const SPOT = {power:{x:'L',y:'T'}, control:{x:'C',y:'T'}, waterbox:{x:'C',y:'M'}, tap:{x:'L',y:'M',dy:-70},
+              tank:{x:'L',y:'M',dy:60}, pot:{x:'C',y:'B'}, pump:{x:'L',y:'B'}};
+function spotFor(type) {
+  const d = DEFS[type], W = canvas.clientWidth || 900, H = canvas.clientHeight || 720, sp = SPOT[type];
+  const x = sp.x === 'L' ? 30 : sp.x === 'C' ? (W - d.w) / 2 : W - d.w - 16;
+  let y = (sp.y === 'T' ? 16 : sp.y === 'M' ? (H - d.h) / 2 : H - d.h - 16) + (sp.dy || 0);
+  // a second part of the same kind is stepped down so it never sits exactly on the first
+  while (comps.some(c => Math.abs(c.x - x) < 4 && Math.abs(c.y - y) < 4)) y += 30;
+  return {x, y};
+}
 function addComp(type, x, y) {
   if (!DEFS[type].fitting && byType(type)) { setMsg(DEFS[type].label + ' is already on the board.', 'err'); return; }
   const d = DEFS[type], W = canvas.clientWidth, H = canvas.clientHeight;
-  if (x == null) {
-    const n = comps.length;
-    x = 30 + (n % 3) * 230;
-    y = 30 + Math.floor(n / 3) * 170;
+  if (SPOT[type]) ({x, y} = spotFor(type));
+  else if (x == null) {
+    const n = comps.filter(c => DEFS[c.type].fitting).length;
+    x = 16; y = 150 + n * 70;
   }
   comps.push({id: nextId++, type, x: clamp(x, 0, W - d.w), y: clamp(y, 0, H - d.h),
               on: false, cfg: {enabled:false, start:'06:00', secs:5, saved:false}, watered: false, level: 0});
@@ -446,8 +482,7 @@ function renderStore() {
   const st = $('store');
   st.innerHTML = '';
   const groups = [
-    {title: 'HappyRoots Modules', items: ['control', 'waterbox', 'power', 'pump']},
-    {title: 'General', items: ['tap', 'tank', 'pot']},
+    {title: 'HappyRoots Modules', items: ['power', 'control', 'waterbox', 'tap', 'tank', 'pot', 'pump']},
     {title: 'Connections', items: ['tee', 'straight', 'elbow'], info: [
       ['Tubing', 'Click a blue point on one part, then a blue point on another. Joints can be chained.', SV_TUBE],
       ['Control cable', 'Click an orange point on the control module, then the watering box.', SV_CABLE],
@@ -546,6 +581,7 @@ function compClick(c) {
     c.on = !c.on;
     setMsg(c.on ? 'Water tap turned on. Water can now reach the watering box.' : 'Water tap turned off. The pipe is empty.', c.on ? 'good' : '');
   }
+  if (c.type === 'control') openCfg(c);
   if (c.type === 'power') {
     c.on = !c.on;
     setMsg(c.on ? 'Power is on.' : 'Power is off. The control module stops.', '');
@@ -686,6 +722,15 @@ function gridRoute(SA, SB, dA) {
   // a pipe may leave or enter a part it starts or ends inside (parts can overlap on the board)
   const inRect = (P, c) => P.x >= c.x && P.x <= c.x + DEFS[c.type].w && P.y >= c.y && P.y <= c.y + DEFS[c.type].h;
   const {bl, cols, rows} = blockedGrid(comps.filter(c => inRect(SA, c) || inRect(SB, c)));
+  // open the clearance margin around each end so a pipe can reach a port that sits near another part
+  const inBody = (x, y) => comps.some(c => x > c.x && x < c.x + DEFS[c.type].w && y > c.y && y < c.y + DEFS[c.type].h);
+  [SA, SB].forEach(P => {
+    const pc = Math.round(P.x / GRID), pr = Math.round(P.y / GRID);
+    for (let r = pr - 3; r <= pr + 3; r++) for (let q = pc - 3; q <= pc + 3; q++) {
+      if (q < 0 || r < 0 || q >= cols || r >= rows) continue;
+      if (!inBody(q * GRID, r * GRID)) bl[r * cols + q] = 0;
+    }
+  });
   const cell = p => ({c: Math.min(cols - 1, Math.max(0, Math.round(p.x / GRID))), r: Math.min(rows - 1, Math.max(0, Math.round(p.y / GRID)))});
   const s = cell(SA), t = cell(SB);
   const h = (c, r) => Math.abs(c - t.c) + Math.abs(r - t.r);
