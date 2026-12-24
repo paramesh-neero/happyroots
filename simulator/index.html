@@ -133,7 +133,7 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
   <div class="scn">
     <button class="scn-b active" id="scn1">On your water line <small>single tap</small></button>
     <button class="scn-b" id="scn2">With a storage tank <small>tank supplies water</small></button>
-    <button class="scn-b" disabled>PRO setup <small>coming next</small></button>
+    <button class="scn-b" id="scn3">PRO setup <small>full store</small></button>
   </div>
 </div>
 
@@ -219,8 +219,9 @@ const DEFS = {
 };
 const STORE1 = ['tap', 'control', 'waterbox', 'power', 'pot'];   // On your water line
 const STORE2 = ['tank', 'control', 'waterbox', 'power', 'pot'];  // With a storage tank
+const STORE3 = ['tap', 'tank', 'control', 'waterbox', 'power', 'pot'];  // PRO setup: full store
 let scenario = 1;
-function storeList() { return scenario === 2 ? STORE2 : STORE1; }
+function storeList() { return scenario === 2 ? STORE2 : scenario === 3 ? STORE3 : STORE1; }
 // the water source: the tap (scenario 1) or the storage tank, which is always full (scenario 2)
 function srcType() { return scenario === 2 ? 'tank' : 'tap'; }
 function srcComp() { return byType(srcType()); }
@@ -370,9 +371,25 @@ function renderIssues(r) {
     `<div class="iss ${i.lvl}"><b>${i.lvl === 'err' ? '✖ Error' : i.lvl === 'warn' ? '⚠ Warning' : i.lvl === 'info' ? '● To do' : '✔ OK'}</b> ${i.text}</div>`).join('');
 }
 function stepsFor(r) {
+  const missing = storeList().filter(t => !byType(t)).map(t => DEFS[t].label);
+  if (scenario === 2) return [
+    {ok:r.parts, text:'Add all required parts from the store',
+     hint:'Drag the missing parts onto the board: ' + missing.join(', ') + '.'},
+    {ok:r.power, text:'Connect the power supply to the control module and switch it on (click on the red connections as you want to connect)',
+     hint:'Click a red point on the power supply, then the red point on the control module. Then click the power supply to switch it on.'},
+    {ok:r.cable, text:'Link the control module to the watering box with the control cable (connect the orange connections)',
+     hint:'Click an orange point on the control module, then the orange point on the watering box.'},
+    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot in the same order with tubing (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be show reversed)',
+     hint:'Click a blue point on one part, then a blue point on the next, following the direction of the water. The water has to pass through the watering box.'},
+    {ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line after Tank then connect to watering Box and link the control cable to control module',
+     hint:'Join the tank outlet to the pump inlet, the pump outlet to the watering box, then the violet pump point on the control module to the pump.'},
+    {ok:r.config, text:'Enable outlet 1 by clicking on the control module and save in the popup window.',
+     hint:'Click the control module, tick Outlet 1 on, choose a start time and a run time, then press Save settings.'},
+    {ok:r.tap, text:'The storage tank supplies the water. Nothing to turn on but make sure that enough water is available.',
+     hint:'The tank is the water source. Keep it filled so the watering box always has water.'}
+  ];
   const extra = r.pumpPlaced ? [{ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line and link it to the control module',
     hint:'Join the tap-side tube to the pump inlet and the pump outlet to the watering box. Then join the violet pump point on the control module to the pump.'}] : [];
-  const missing = storeList().filter(t => !byType(t)).map(t => DEFS[t].label);
   return [
     {ok:r.parts, text:'Add all required parts from the store',
      hint:'Drag the missing parts onto the board: ' + missing.join(', ') + '.'},
@@ -468,8 +485,9 @@ $('cfgSave').onclick = () => {
 // standard places for the modules (L/C/R across, T/M/B down)
 const SPOT = {power:{x:'L',y:'T'}, control:{x:'C',y:'T'}, waterbox:{x:'C',y:'M'}, tap:{x:'L',y:'M',dy:-70},
               tank:{x:'L',y:'M',dy:60}, pot:{x:'C',y:'B'}, pump:{x:'L',y:'B'}};
+const SPOT2 = {pump:{x:'L',y:'M'}, tank:{x:'L',y:'B'}};  // With a storage tank
 function spotFor(type) {
-  const d = DEFS[type], W = canvas.clientWidth || 900, H = canvas.clientHeight || 720, sp = SPOT[type];
+  const d = DEFS[type], W = canvas.clientWidth || 900, H = canvas.clientHeight || 720, sp = (scenario === 2 && SPOT2[type]) || SPOT[type];
   const x = sp.x === 'L' ? 30 : sp.x === 'C' ? (W - d.w) / 2 : W - d.w - 16;
   let y = (sp.y === 'T' ? 16 : sp.y === 'M' ? (H - d.h) / 2 : H - d.h - 16) + (sp.dy || 0);
   // a second part of the same kind is stepped down so it never sits exactly on the first
@@ -503,8 +521,6 @@ function renderStore() {
   st.innerHTML = '';
   const groups = [
     {title: 'HappyRoots Modules', items: ['power', 'control', 'waterbox', 'tap', 'pot', 'tank', 'pump'].filter(t => t === 'pump' || storeList().includes(t))},
-    {title: 'Connections', items: ['tee', 'straight', 'elbow'], info: [
-      ['Tubing', 'Click a blue point on one part, then a blue point on another. Joints can be chained.', SV_TUBE]]}
   ];
   groups.forEach(g => {
     const det = document.createElement('details');
@@ -938,12 +954,14 @@ function setScenario(n) {
   scenario = n;
   $('scn1').classList.toggle('active', n === 1);
   $('scn2').classList.toggle('active', n === 2);
+  $('scn3').classList.toggle('active', n === 3);
   $('resetBtn').onclick();   // a new set-up starts with an empty board
   renderStore();
-  setMsg(n === 2 ? 'With a storage tank: the tank supplies the water. Drag the parts onto the board.' : 'On your water line: turn the tap on to start.', '');
+  setMsg(n === 2 ? 'With a storage tank: the tank supplies the water. Drag the parts onto the board.' : n === 3 ? 'PRO setup: the full store is open. Drag the parts onto the board.' : 'On your water line: turn the tap on to start.', '');
 }
 $('scn1').onclick = () => setScenario(1);
 $('scn2').onclick = () => setScenario(2);
+$('scn3').onclick = () => setScenario(3);
 $('resetBtn').onclick = () => {
   comps = []; conns = []; selected = null; pending = null; running = false; run = null; transient = null; cfgFor = null;
   $('wires').innerHTML = '';
