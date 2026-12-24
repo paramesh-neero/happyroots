@@ -58,6 +58,8 @@ body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:
 @keyframes wpulse{50%{box-shadow:0 0 0 3px #2bb0e0,0 0 28px 8px rgba(43,176,224,.35),0 2px 6px rgba(0,0,0,.12)}}
 .port{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #333;cursor:pointer;z-index:2}
 .port.water{background:var(--b)}
+.port.water.off{background:#b8c2bb}
+.onum{position:absolute;left:50%;top:-17px;transform:translateX(-50%);font-size:9px;font-weight:700;color:#1C4A2A;pointer-events:none;line-height:1}
 .port.cable{background:var(--o)}
 .port.power{background:var(--r)}
 .port.pend{animation:pulse 1s infinite}
@@ -285,7 +287,8 @@ function buildAdj(valveOpen, pumpOn) {
     }
     if (c.type === 'pump' && pumpOn) {
       both(c.id + '|in', c.id + '|out');
-      both(c.id + '|in', c.id + '|out2');
+      // the pump's bottom point is a second inlet: water can come in from either side and leaves by the outlet
+      both(c.id + '|out2', c.id + '|out');
     }
   });
   return adj;
@@ -354,7 +357,7 @@ function evaluate() {
   const pumpPlaced = pms.length > 0;
   const pumpSignal = pms.some(pm => linked(c, 'pump', pm, 'cable') || linked(c, 'pump2', pm, 'cable'));
   const pumpOn = pumpSignal && power && config;
-  const pumpInLine = pumpPlaced && systems.every(x => !!x.path && pms.some(pm => x.path.includes(pm.id + '|in')));
+  const pumpInLine = pumpPlaced && systems.every(x => !!x.path && pms.some(pm => x.path.includes(pm.id + '|in') || x.path.includes(pm.id + '|out2')));
   const tubeLinked = systems.every(x => x.tube);
   // Water flows only when the tubing is complete, the valves are open, the tap is on and the pump (if fitted) runs.
   const ready = tubeLinked && valve && tap && (!pumpInLine || pumpOn);
@@ -765,9 +768,16 @@ function renderAll() {
     trash.onpointerdown = e => e.stopPropagation();
     trash.onclick = e => { e.stopPropagation(); removeComp(c.id); };
     el.addEventListener('pointerdown', e => startCompDrag(e, c));
+    // the second watering box is grey until outlet 9 (extender) is running
+    const cc = byType('control');
+    const o9On = !!(cc && cc.cfg.extender && cc.cfg.o9 && cc.cfg.o9.enabled && cc.cfg.o9.secs >= 1 && cc.cfg.o9.secs <= 3600);
+    const boxOff = c.type === 'waterbox' && scenario === 3 && allOf('waterbox')[1] === c && !o9On;
     d.ports.forEach(p => {
       const pe = document.createElement('div');
-      pe.className = 'port ' + p.kind + (pending && pending.cid === c.id && pending.pid === p.id ? ' pend' : '');
+      pe.className = 'port ' + p.kind + (pending && pending.cid === c.id && pending.pid === p.id ? ' pend' : '') + (boxOff && /^o\d$/.test(p.id) ? ' off' : '');
+      // outlets 1 to 8 are numbered on the watering box
+      const on = /^o(\d)$/.exec(p.id);
+      if (c.type === 'waterbox' && on) { const nl = document.createElement('span'); nl.className = 'onum'; nl.textContent = on[1]; pe.appendChild(nl); }
       pe.style.left = p.x + 'px';
       pe.style.top = p.y + 'px';
       pe.onpointerdown = e => e.stopPropagation();
@@ -958,7 +968,7 @@ async function startWater() {
   // one water line per watering box, from the tap (or tank) to its own pot
   const lines = r.systems.filter(sy => sy.valve).map(sy => {
     // the water animation starts at the valve (or the pump, if fitted), where the outlet begins
-    const isPassage = k => { const cid = Number(k.split('|')[0]); return k.endsWith('|in') && (cid === sy.w.id || pumpIds.includes(cid)); };
+    const isPassage = k => { const cid = Number(k.split('|')[0]); return (k.endsWith('|in') && cid === sy.w.id) || (pumpIds.includes(cid) && (k.endsWith('|in') || k.endsWith('|out2'))); };
     const si = Math.max(0, sy.path.findIndex(isPassage));
     const wpath = sy.path.slice(si);
     const pts = [];
