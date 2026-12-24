@@ -58,6 +58,19 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 .cfg input[type=number],.cfg select{width:100%;padding:7px;border:1px solid #bcd3c2;border-radius:8px;font-size:.95rem}
 .hidden{display:none!important}
 .foot{max-width:1200px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-size:.85rem}
+.iss{padding:8px 10px;border-radius:8px;margin-bottom:6px;font-size:.85rem;line-height:1.35}
+.iss.err{background:#fdecec;color:#8a1f1f}
+.iss.warn{background:#fff6e0;color:#7a4b00}
+.iss.ok{background:#e7f8e9;color:#1d5c26}
+.scn{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.scn-b{padding:8px 12px;border-radius:10px;border:2px solid var(--g);background:var(--g);color:#fff;font-weight:600;font-size:.85rem;cursor:default;text-align:left}
+.scn-b:disabled{background:#fff;color:#7d9283;border-color:#cfe3d4}
+.scn-b small{display:block;font-weight:400;font-size:.72rem}
+.cimg{width:auto;max-width:92%;object-fit:contain;display:block;margin-top:6px}
+.simg{width:44px;height:44px;object-fit:contain;flex:none}
+.comp.fit .ic{font-size:1.1rem}
+.comp.fit .lbl{font-size:.72rem}
+.comp.fit .st{display:none}
 </style>
 </head>
 <body>
@@ -65,6 +78,11 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
   <a class="back" href="../">← Back to HappyRoots</a>
   <h1>Connect your HappyRoots</h1>
   <p>Drag the parts from the store onto the board. Click two matching points to join them. Switch everything on, set up the control module, and watch the water reach your plant.</p>
+  <div class="scn">
+    <button class="scn-b" disabled>1 · Single tap <small>this one</small></button>
+    <button class="scn-b" disabled>2 · Water tank + booster pump <small>coming next</small></button>
+    <button class="scn-b" disabled>3 · Pro: two watering boxes, two balconies <small>coming next</small></button>
+  </div>
 </header>
 
 <div class="layout">
@@ -97,7 +115,9 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
   </div>
 
   <div class="panel">
-    <h2>Checklist</h2>
+    <h2>Live status</h2>
+    <div id="issues"></div>
+    <h2 style="margin-top:12px">Checklist</h2>
     <div id="checks"></div>
     <div id="msg" class="msg"></div>
   </div>
@@ -116,16 +136,28 @@ const MATCH = {
 const DEFS = {
   tap:      {label:'Water tap', icon:'🚰', desc:'Supply pipe. Click to turn on or off.', w:124, h:88,
              ports:[{id:'out', kind:'water', x:124, y:44}]},
-  control:  {label:'HappyRoots Control module', short:'Control module', icon:'🎛️', desc:'Brain of the system. Click to set up.', w:180, h:108,
-             ports:[{id:'power', kind:'power', x:0, y:54}, {id:'cable', kind:'cable', x:90, y:108}]},
-  waterbox: {label:'Water box', icon:'💧', desc:'Opens and closes the water valve.', w:180, h:108,
-             ports:[{id:'cable', kind:'cable', x:90, y:0}, {id:'in', kind:'water', x:0, y:54}, {id:'out', kind:'water', x:180, y:54}]},
+  control:  {label:'HappyRoots Control module', short:'Control module', icon:'🎛️', img:'images/control.png', imgH:92,
+             desc:'Brain of the system. Click to set up.', w:150, h:150,
+             ports:[{id:'power', kind:'power', x:0, y:75}, {id:'cable', kind:'cable', x:75, y:150}]},
+  waterbox: {label:'Watering box', icon:'💧', img:'images/watering-box.png', imgH:78,
+             desc:'Opens and closes the water valve.', w:180, h:135,
+             ports:[{id:'cable', kind:'cable', x:90, y:0}, {id:'in', kind:'water', x:0, y:67}, {id:'out', kind:'water', x:180, y:67}]},
   power:    {label:'Power supply', icon:'🔌', desc:'Click to switch on or off.', w:116, h:82,
              ports:[{id:'out', kind:'power', x:116, y:41}]},
   pot:      {label:'Plant pot', icon:'🪴', desc:'Your plant.', w:116, h:90,
-             ports:[{id:'in', kind:'water', x:58, y:0}]}
+             ports:[{id:'in', kind:'water', x:58, y:0}]},
+  tee:      {label:'T joint', short:'T joint', icon:'┳', desc:'Splits the water three ways. Place as many as you need.', w:90, h:90, fitting:true,
+             ports:[{id:'a', kind:'water', x:0, y:45}, {id:'b', kind:'water', x:90, y:45}, {id:'c', kind:'water', x:45, y:90}]},
+  straight: {label:'Straight joint', short:'Straight', icon:'━', desc:'Joins two tubes in a line.', w:96, h:40, fitting:true,
+             ports:[{id:'a', kind:'water', x:0, y:20}, {id:'b', kind:'water', x:96, y:20}]},
+  elbow:    {label:'Elbow joint', short:'Elbow', icon:'┗', desc:'Turns the tubing through a corner.', w:70, h:70, fitting:true,
+             ports:[{id:'a', kind:'water', x:0, y:35}, {id:'b', kind:'water', x:35, y:70}]},
+  pump:     {label:'Booster pump', short:'Booster pump', icon:'⚙️', img:'images/booster-pump.png', imgH:70,
+             desc:'Pushes water on to the watering box. Used in the water tank set-up (coming next).', w:150, h:95,
+             ports:[{id:'in', kind:'water', x:0, y:47}, {id:'out', kind:'water', x:150, y:47}]}
 };
 const STORE = ['tap', 'control', 'waterbox', 'power', 'pot'];
+const FITTINGS = ['tee', 'straight', 'elbow'];
 
 let comps = [], conns = [], nextId = 1;
 let pending = null, selected = null, running = false, transient = null, cfgFor = null;
@@ -165,6 +197,11 @@ function findPath(sc, spid, gc, gpid, valveOpen) {
     const i = c.id + '|in', o = c.id + '|out';
     add(i, o); add(o, i);
   });
+  comps.forEach(c => {
+    if (!DEFS[c.type].fitting) return;
+    const wp = DEFS[c.type].ports.map(q => c.id + '|' + q.id);
+    wp.forEach(a => wp.forEach(b => { if (a !== b) add(a, b); }));
+  });
   const start = sc.id + '|' + spid, goal = gc.id + '|' + gpid;
   const prev = new Map([[start, null]]);
   const queue = [start];
@@ -185,26 +222,54 @@ function findPath(sc, spid, gc, gpid, valveOpen) {
 function evaluate() {
   const t = byType('tap'), c = byType('control'), w = byType('waterbox'), p = byType('pot'), pw = byType('power');
   const parts = !!(t && c && w && p && pw);
-  if (!parts) return {parts, tube:false, cable:false, power:false, config:false, tap:false, valve:false, ready:false};
+  if (!parts) return {parts, tube:false, tubeLinked:false, cable:false, powerLinked:false, powerOn:false, power:false,
+                      config:false, outletSaved:false, tap:false, valve:false, ready:false};
   const path = findPath(t, 'out', p, 'in', true);
-  const tube = !!path && path.includes(w.id + '|in');
+  const tubeLinked = !!path && path.includes(w.id + '|in');
   const cable = linked(c, 'cable', w, 'cable');
-  const power = linked(pw, 'out', c, 'power') && pw.on;
-  const config = !!c.cfg.saved && c.cfg.enabled && c.cfg.secs >= 1 && c.cfg.secs <= 3600;
+  const powerLinked = linked(pw, 'out', c, 'power');
+  const powerOn = !!pw.on;
+  const power = powerLinked && powerOn;
+  const outletSaved = !!c.cfg.saved;
+  const config = outletSaved && c.cfg.enabled && c.cfg.secs >= 1 && c.cfg.secs <= 3600;
   const tap = !!t.on;
+  // The watering box valve opens only when power, cable and outlet settings are all ready.
   const valve = cable && power && config;
-  const ready = tube && cable && power && config && tap;
-  return {parts, tube, cable, power, config, tap, valve, ready};
+  // Water flows only when the tubing is complete, the valve is open and the tap is on.
+  const ready = tubeLinked && valve && tap;
+  return {parts, tube:tubeLinked, tubeLinked, cable, powerLinked, powerOn, power, config, outletSaved, tap, valve, ready};
+}
+function issuesFor(r) {
+  const out = [];
+  const missing = STORE.filter(t => !byType(t));
+  if (missing.length) out.push({lvl:'err', text:'Missing parts: ' + missing.map(t => DEFS[t].label).join(', ') + '. Drag them from the store.'});
+  if (!r.parts) return out;
+  if (!r.powerLinked) out.push({lvl:'err', text:'Power supply is not connected to the control module. Join the red points.'});
+  else if (!r.powerOn) out.push({lvl:'warn', text:'Power is OFF. Click the power supply to switch it on.'});
+  if (!r.cable) out.push({lvl:'err', text:'Control cable is not linked. The control module cannot open the watering box valve.'});
+  if (!r.tubeLinked) out.push({lvl:'err', text:'Tubing is incomplete. Water needs a path from the tap, through the watering box, to the pot.'});
+  if (!r.config) out.push({lvl:'warn', text: r.outletSaved
+      ? 'Outlet 1 is OFF. Click the control module, tick "Outlet 1 on" and save.'
+      : 'Outlet 1 is not set up. Click the control module, set it up and save.'});
+  if (!r.valve) out.push({lvl:'warn', text:'Watering box valve is CLOSED. It opens only when power, cable and outlet settings are ready.'});
+  if (!r.tap) out.push({lvl:'warn', text:'Water tap is OFF. The pipe is empty. Click the water tap to turn it on.'});
+  return out;
+}
+function renderIssues(r) {
+  const list = issuesFor(r);
+  if (!list.length) list.push({lvl:'ok', text:"All set. Start today's schedule is active."});
+  $('issues').innerHTML = list.map(i =>
+    `<div class="iss ${i.lvl}"><b>${i.lvl === 'err' ? '✖ Error' : i.lvl === 'warn' ? '⚠ Warning' : '✔ OK'}</b> ${i.text}</div>`).join('');
 }
 function stepsFor(r) {
   const missing = STORE.filter(t => !byType(t)).map(t => DEFS[t].label);
   return [
     {ok:r.parts, text:'Add all five parts from the store',
      hint:'Drag the missing parts onto the board: ' + missing.join(', ') + '.'},
-    {ok:r.tube, text:'Join the tap, water box and plant pot with tubing',
-     hint:'Click a blue point on one part, then a blue point on the next, to make a tube. The water has to pass through the water box.'},
-    {ok:r.cable, text:'Link the control module to the water box with the control cable',
-     hint:'Click an orange point on the control module, then the orange point on the water box.'},
+    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot with tubing',
+     hint:'Click a blue point on one part, then a blue point on the next, to make a tube. The water has to pass through the watering box.'},
+    {ok:r.cable, text:'Link the control module to the watering box with the control cable',
+     hint:'Click an orange point on the control module, then the orange point on the watering box.'},
     {ok:r.power, text:'Connect the power supply to the control module and switch it on',
      hint:'Join the red point on the power supply to the red point on the control module. Then click the power supply to switch it on.'},
     {ok:r.config, text:'Set up outlet 1 on the control module and save',
@@ -238,6 +303,7 @@ function guide(r, steps) {
 function updateAll() {
   const r = evaluate();
   const steps = stepsFor(r);
+  renderIssues(r);
   $('checks').innerHTML = steps.map(s =>
     `<div class="check"><b class="${s.ok ? 'ok' : 'no'}">${s.ok ? '✓' : '○'}</b><span>${s.text}</span></div>`).join('');
   const g = guide(r, steps);
@@ -276,7 +342,7 @@ $('cfgSave').onclick = () => {
 
 /* ---------- placing, moving and removing parts ---------- */
 function addComp(type, x, y) {
-  if (byType(type)) { setMsg(DEFS[type].label + ' is already on the board.', 'err'); return; }
+  if (!DEFS[type].fitting && byType(type)) { setMsg(DEFS[type].label + ' is already on the board.', 'err'); return; }
   const d = DEFS[type], W = canvas.clientWidth, H = canvas.clientHeight;
   if (x == null) {
     const n = comps.length;
@@ -302,12 +368,29 @@ function renderStore() {
     const on = !!byType(type);
     const el = document.createElement('div');
     el.className = 'item' + (on ? ' dim' : '');
-    el.innerHTML = `<span class="ic">${d.icon}</span><span>${d.label}<small>${on ? 'On the board' : d.desc}</small></span>`;
+    el.innerHTML = (d.img ? `<img src="${d.img}" alt="" class="simg">` : `<span class="ic">${d.icon}</span>`) + `<span>${d.label}<small>${on ? 'On the board' : d.desc}</small></span>`;
     el.addEventListener('pointerdown', e => { if (!on) startStoreDrag(e, type); });
     st.appendChild(el);
   });
-  [['Tubing', 'Click a blue point on one part, then a blue point on another.'],
-   ['Control cable', 'Click an orange point on the control module, then the water box.']].forEach(([t, d]) => {
+  FITTINGS.forEach(type => {
+    const d = DEFS[type];
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = `<span class="ic">${d.icon}</span><span>${d.label}<small>${d.desc}</small></span>`;
+    el.addEventListener('pointerdown', e => startStoreDrag(e, type));
+    st.appendChild(el);
+  });
+  {
+    const d = DEFS.pump;
+    const el = document.createElement('div');
+    const on = !!byType('pump');
+    el.className = 'item' + (on ? ' dim' : '');
+    el.innerHTML = `<img src="${d.img}" alt="" class="simg"><span>${d.label}<small>${on ? 'On the board' : d.desc}</small></span>`;
+    el.addEventListener('pointerdown', e => { if (!on) startStoreDrag(e, 'pump'); });
+    st.appendChild(el);
+  }
+  [['Tubing', 'Click a blue point on one part, then a blue point on another. Joints can be chained.'],
+   ['Control cable', 'Click an orange point on the control module, then the watering box.']].forEach(([t, d]) => {
     const el = document.createElement('div');
     el.className = 'item info';
     el.innerHTML = `<span class="ic">🔗</span><span>${t}<small>${d}</small></span>`;
@@ -378,7 +461,7 @@ function compClick(c) {
   selected = c.id;
   if (c.type === 'tap') {
     c.on = !c.on;
-    setMsg(c.on ? 'Water tap turned on. Water can now reach the water box.' : 'Water tap turned off. The pipe is empty.', c.on ? 'good' : '');
+    setMsg(c.on ? 'Water tap turned on. Water can now reach the watering box.' : 'Water tap turned off. The pipe is empty.', c.on ? 'good' : '');
   }
   if (c.type === 'power') {
     c.on = !c.on;
@@ -440,7 +523,7 @@ function renderAll() {
   comps.forEach(c => {
     const d = DEFS[c.type];
     const el = document.createElement('div');
-    el.className = 'comp' + (selected === c.id ? ' sel' : '');
+    el.className = 'comp' + (d.fitting ? ' fit' : '') + (selected === c.id ? ' sel' : '');
     el.dataset.id = c.id;
     el.style.left = c.x + 'px';
     el.style.top = c.y + 'px';
@@ -448,7 +531,7 @@ function renderAll() {
     el.style.height = d.h + 'px';
     el.innerHTML = `<button class="trash" title="Remove this part">✕</button>` +
       `<div class="fill" style="height:${c.type === 'pot' && c.watered ? '55%' : '0'}"></div>` +
-      `<div class="ic">${d.icon}</div><div class="lbl">${d.short || d.label}</div>` +
+      (d.img ? `<img src="${d.img}" alt="" class="cimg" style="height:${d.imgH}px">` : `<div class="ic">${d.icon}</div>`) + `<div class="lbl">${d.short || d.label}</div>` +
       `<div class="st">${statusText(c, r)}</div>`;
     const trash = el.querySelector('.trash');
     trash.onpointerdown = e => e.stopPropagation();
