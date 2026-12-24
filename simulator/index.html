@@ -761,13 +761,17 @@ async function startWater() {
   const path = findPath(byType('tap'), 'out', byType('pot'), 'in', true, true);
   if (!path) { setMsg('Water cannot reach the pot. Check the tubing.', 'err'); return; }
   const nodeXY = k => { const [cid, pid] = k.split('|'); const q = portPos({cid: Number(cid), pid}); return {x: q.x, y: q.y}; };
+  // the water animation starts at the valve (or the pump, if fitted), where the outlet begins
+  const isPassage = k => { const cid = Number(k.split('|')[0]); return k.endsWith('|in') && (cid === byType('waterbox').id || (byType('pump') && cid === byType('pump').id)); };
+  const si = Math.max(0, path.findIndex(isPassage));
+  const wpath = path.slice(si);
   const pts = [];
-  for (let i = 0; i < path.length - 1; i++) {
-    const A = nodeXY(path[i]), B = nodeXY(path[i + 1]);
-    const sameComp = path[i].split('|')[0] === path[i + 1].split('|')[0];
-    if (sameComp) pts.push(A); else pts.push(...routeBetween(path[i], path[i + 1]).slice(0, -1));
+  for (let i = 0; i < wpath.length - 1; i++) {
+    const A = nodeXY(wpath[i]), B = nodeXY(wpath[i + 1]);
+    const sameComp = wpath[i].split('|')[0] === wpath[i + 1].split('|')[0];
+    if (sameComp) pts.push(A); else pts.push(...routeBetween(wpath[i], wpath[i + 1]).slice(0, -1));
   }
-  pts.push(nodeXY(path[path.length - 1]));
+  pts.push(nodeXY(wpath[wpath.length - 1]));
   const segs = [];
   for (let i = 0; i < pts.length - 1; i++) segs.push(Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y));
   const total = segs.reduce((a, b) => a + b, 0);
@@ -787,7 +791,7 @@ async function startWater() {
     const sp = routeBetween(sg.ka, sg.kb), ss = segsOf(sp);
     return {pts: sp, segs: ss, total: ss.reduce((x, y) => x + y, 0), color: sg.color};
   });
-  await animate(1300, t => {
+  await animate(800, t => {
     sig.innerHTML = '';
     sigRoutes.forEach(sr => { const q = pointAt(sr.pts, sr.segs, t * sr.total); dot(sig, q.x, q.y, 7, sr.color); });
   });
@@ -799,7 +803,7 @@ async function startWater() {
   updateAll();
   const g = document.createElementNS(NS, 'g');
   $('wires').appendChild(g);
-  await animate(8000, t => {
+  await animate(12000, t => {
     g.innerHTML = '';
     for (let k = 0; k < 6; k++) {
       const tk = Math.max(0, t - k * 0.05);
