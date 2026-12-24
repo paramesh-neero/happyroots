@@ -37,7 +37,7 @@ img{display:block;max-width:100%;height:auto}
 
 /* Header and footer */
 .site-header{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
-.brand img{height:52px;width:auto}
+.brand img{height:96px;width:auto}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:22px;font-size:15px;font-weight:500}
 .nav a{color:var(--ink);text-decoration:none}
 .nav a:hover{color:var(--green)}
@@ -49,7 +49,7 @@ img{display:block;max-width:100%;height:auto}
 .nav .btn{padding:11px 20px;font-size:15px}
 .site-footer{border-top:1px solid var(--line);margin-top:8px}
 .site-footer .wrap{padding-top:28px;padding-bottom:40px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;font-size:14px;color:var(--muted)}
-.site-footer img{height:36px;width:auto}
+.site-footer img{height:64px;width:auto}
 
 /* Hero */
 .hero{padding:16px 0 72px}
@@ -150,7 +150,7 @@ video{width:100%;aspect-ratio:16/9;border-radius:24px;background:var(--dark);dis
   .hero-text h1{font-size:40px}
   .contact{padding:36px 24px}
   .nav a:not(.btn){display:none}
-  .brand img{height:40px}
+  .brand img{height:64px}
   .unit-id{font-size:26px}
   .safety{padding:4px 18px}
 }
