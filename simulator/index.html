@@ -175,6 +175,12 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
       <div class="row"><span>Outlet 1 on</span><input type="checkbox" id="cfgEnabled"></div>
       <div class="row"><span>Start time</span><select id="cfgStart"><option>06:00</option><option>07:00</option><option>18:00</option><option>19:00</option></select></div>
       <div class="row"><span>Run for (seconds, 1 to 3600)</span><input type="number" id="cfgSecs" min="1" max="3600" value="5"></div>
+      <div class="row"><span>Extender, outlet 9 (PRO setup only)</span><input type="checkbox" id="cfgExt"></div>
+      <div id="ext9">
+        <div class="row"><span>Outlet 9 on</span><input type="checkbox" id="cfg9Enabled"></div>
+        <div class="row"><span>Start time</span><select id="cfg9Start"><option>06:00</option><option>07:00</option><option>18:00</option><option>19:00</option></select></div>
+        <div class="row"><span>Run for (seconds, 1 to 3600)</span><input type="number" id="cfg9Secs" min="1" max="3600" value="5"></div>
+      </div>
     </div>
     <div class="phone-foot"><button class="btn" id="cfgSave">Save settings</button><button class="btn alt" id="cfgClose">Close</button></div>
   </div>
@@ -230,7 +236,7 @@ function srcType() { return scenario === 2 ? 'tank' : 'tap'; }
 function srcComp() { return byType(srcType()); }
 function allOf(type) { return comps.filter(c => c.type === type); }
 // PRO: two watering boxes and two pots (each box waters its own pot)
-function maxOf(type) { return scenario === 3 && ['waterbox', 'pot', 'tap', 'tank', 'pump'].includes(type) ? 2 : 1; }
+function maxOf(type) { return scenario === 3 && ['waterbox', 'pot'].includes(type) ? 2 : 1; }
 function srcTypes() { return scenario === 2 ? ['tank'] : scenario === 3 ? ['tap', 'tank'] : ['tap']; }
 function sources() { return comps.filter(c => srcTypes().includes(c.type)); }
 function srcOnOf(x) { return x.type === 'tank' || !!x.on; }
@@ -337,15 +343,17 @@ function evaluate() {
   const systems = boxes.map((w, i) => {
     const cablePort = i === 0 ? 'cable' : 'cable2';
     const cable = linked(c, cablePort, w, 'cable');
-    const valve = cable && power && config;
+    const ext = !!c.cfg.extender && !!c.cfg.o9 && c.cfg.o9.enabled && c.cfg.o9.secs >= 1 && c.cfg.o9.secs <= 3600;
+    const cfgOk = i === 0 ? config : ext;
+    const valve = cable && power && cfgOk;
     const pot = pots[i];
     const path = findPathFrom(srcs.map(x => x.id + '|out'), pot, 'in', new Set([w.id]), true);
     const tube = !!path && path.includes(w.id + '|in');
-    return {w, pot, cable, cablePort, valve, path, tube};
+    return {w, pot, cable, cablePort, valve, path, tube, cfgOk};
   });
   const cable = systems.every(x => x.cable);
   // The water box valves open only when power, cable and outlet settings are all ready.
-  const valve = systems.every(x => x.valve);
+  const valve = systems.some(x => x.valve);
   // The booster pump runs when the control module signals it (orange) and the system is powered and set up.
   const pumpPlaced = pms.length > 0;
   const pumpSignal = pms.some(pm => linked(c, 'pump', pm, 'cable') || linked(c, 'pump2', pm, 'cable'));
@@ -378,6 +386,7 @@ function issuesFor(r) {
       ? 'Outlet 1 is OFF. Click the control module, tick "Outlet 1 on" and save.'
       : 'Outlet 1 is not set up. Click the control module, set it up and save in the pop-up.'});
   if (!r.valve) out.push({lvl:'warn', text:'Watering box valve is CLOSED. It opens only when power, cable and outlet settings are ready.'});
+  if (r.systems.length > 1 && !r.systems[1].cfgOk) out.push({lvl:'warn', text:'Second watering box is not running. Open the control module, tick Extender and enable outlet 9.'});
   if (!r.tap) out.push({lvl:'warn', text:'Water tap is OFF. The pipe is empty. Click the water tap to turn it on.'});
   return out;
 }
@@ -489,12 +498,21 @@ function updateCfgOld() {
     $('cfgSecs').value = c.cfg.secs;
   }
 }
+function showExt9() { $('ext9').style.display = $('cfgExt').checked ? '' : 'none'; }
 function openCfg(c) {
   $('cfgEnabled').checked = c.cfg.enabled;
   $('cfgStart').value = c.cfg.start;
   $('cfgSecs').value = c.cfg.secs;
+  // the extender is switched on in the PRO setup only
+  $('cfgExt').disabled = scenario !== 3;
+  $('cfgExt').checked = scenario === 3 && !!c.cfg.extender;
+  $('cfg9Enabled').checked = !!c.cfg.o9.enabled;
+  $('cfg9Start').value = c.cfg.o9.start;
+  $('cfg9Secs').value = c.cfg.o9.secs;
+  showExt9();
   $('cfgPanel').classList.remove('hidden');
 }
+$('cfgExt').onchange = showExt9;
 function closeCfg() { $('cfgPanel').classList.add('hidden'); }
 $('cfgClose').onclick = closeCfg;
 $('cfgPanel').addEventListener('click', e => { if (e.target.id === 'cfgPanel') closeCfg(); });
@@ -503,7 +521,11 @@ $('cfgSave').onclick = () => {
   if (!c) return;
   const secs = Math.round(Number($('cfgSecs').value));
   if (!(secs >= 1 && secs <= 3600)) { setMsg('Run time must be between 1 and 3600 seconds.', 'err'); return; }
-  c.cfg = {enabled: $('cfgEnabled').checked, start: $('cfgStart').value, secs, saved: true};
+  const ext = scenario === 3 && $('cfgExt').checked;
+  const secs9 = Math.round(Number($('cfg9Secs').value));
+  if (ext && !(secs9 >= 1 && secs9 <= 3600)) { setMsg('Outlet 9 run time must be between 1 and 3600 seconds.', 'err'); return; }
+  c.cfg = {enabled: $('cfgEnabled').checked, start: $('cfgStart').value, secs, saved: true,
+           extender: ext, o9: {enabled: $('cfg9Enabled').checked, start: $('cfg9Start').value, secs: secs9}};
   setMsg(c.cfg.enabled ? 'Settings saved. Outlet 1 is ready.' : 'Settings saved. Tick "Outlet 1 on" to water the plant.',
          c.cfg.enabled ? 'good' : '');
   closeCfg();
@@ -521,9 +543,9 @@ const PRO_POS = {
   control:  [(W, H, d) => ({x: (W - d.w) / 2, y: 16})],
   waterbox: [(W, H, d) => ({x: (W - d.w) / 2, y: (H - d.h) / 2}), (W, H, d) => ({x: W - d.w - 16, y: 260})],
   pot:      [(W, H, d) => ({x: (W - d.w) / 2, y: H - d.h - 16}), (W, H, d) => ({x: W - d.w - 16, y: H - d.h - 16})],
-  tank:     [(W, H, d) => ({x: 30, y: H - d.h - 16}), (W, H, d) => ({x: W - d.w - 16, y: 16})],
-  pump:     [(W, H, d) => ({x: 30, y: (H - d.h) / 2}), (W, H, d) => ({x: W - d.w - 16, y: 150})],
-  tap:      [(W, H, d) => ({x: 30, y: 120}), (W, H, d) => ({x: 30, y: 220})]
+  tank:     [(W, H, d) => ({x: 30, y: H - d.h - 16})],
+  pump:     [(W, H, d) => ({x: 30, y: (H - d.h) / 2})],
+  tap:      [(W, H, d) => ({x: W - d.w - 16, y: 16})]
 };
 function spotFor(type) {
   const d = DEFS[type], W = canvas.clientWidth || 900, H = canvas.clientHeight || 600;
@@ -548,7 +570,7 @@ function addComp(type, x, y) {
     x = 16; y = 150 + n * 70;
   }
   comps.push({id: nextId++, type, x: clamp(x, 0, W - d.w), y: clamp(y, 0, H - d.h),
-              on: false, cfg: {enabled:false, start:'06:00', secs:5, saved:false}, watered: false, level: 0});
+              on: false, cfg: {enabled:false, start:'06:00', secs:5, saved:false, extender:false, o9:{enabled:false, start:'06:00', secs:5}}, watered: false, level: 0});
   renderAll();
 }
 function removeComp(id) {
@@ -658,6 +680,7 @@ function compClick(c) {
   selected = c.id;
   if (c.type === 'tap') {
     c.on = !c.on;
+    if (running && run && !srcOn()) run.abort = true;
     setMsg(c.on ? 'Water tap turned on. Water can now reach the watering box.' : 'Water tap turned off. The pipe is empty.', c.on ? 'good' : '');
   }
   if (c.type === 'control') openCfg(c);
@@ -731,7 +754,7 @@ function renderAll() {
   comps.forEach(c => {
     const d = DEFS[c.type];
     const el = document.createElement('div');
-    el.className = 'comp' + (d.fitting ? ' fit' : '') + (selected === c.id ? ' sel' : '') + (c.type === 'waterbox' && run && run.phase === 'water' ? ' watering' : '');
+    el.className = 'comp' + (d.fitting ? ' fit' : '') + (selected === c.id ? ' sel' : '') + (run && run.phase === 'water' && (run.boxes || []).includes(c.id) ? ' watering' : '');
     el.dataset.id = c.id;
     el.style.left = c.x + 'px';
     el.style.top = c.y + 'px';
@@ -909,6 +932,7 @@ function animate(ms, draw) {
   return new Promise(resolve => {
     const t0 = performance.now();
     const step = now => {
+      if (run && run.abort) { resolve(); return; }
       const t = Math.min(1, (now - t0) / ms);
       draw(t);
       if (t < 1) requestAnimationFrame(step); else resolve();
@@ -921,13 +945,21 @@ function dot(parent, x, y, r, fill) {
   c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', r); c.setAttribute('fill', fill);
   parent.appendChild(c);
 }
+// the watering stopped early (the tap was turned off)
+function endRun() {
+  running = false;
+  run = null;
+  drawWires();
+  renderAll();
+  setMsg('Watering stopped because no water is coming in. Turn the water tap on to water again.', 'err');
+}
 async function startWater() {
   const r = evaluate();
   if (!r.ready || running) return;
   const nodeXY = k => { const [cid, pid] = k.split('|'); const q = portPos({cid: Number(cid), pid}); return {x: q.x, y: q.y}; };
   const pumpIds = allOf('pump').map(x => x.id);
   // one water line per watering box, from the tap (or tank) to its own pot
-  const lines = r.systems.map(sy => {
+  const lines = r.systems.filter(sy => sy.valve).map(sy => {
     // the water animation starts at the valve (or the pump, if fitted), where the outlet begins
     const isPassage = k => { const cid = Number(k.split('|')[0]); return k.endsWith('|in') && (cid === sy.w.id || pumpIds.includes(cid)); };
     const si = Math.max(0, sy.path.findIndex(isPassage));
@@ -945,14 +977,14 @@ async function startWater() {
     return {pts, segs, total, pot: sy.pot};
   });
   const signals = [];
-  r.systems.forEach(sy => { if (sy.cable) signals.push({ka: byType('control').id + '|' + sy.cablePort, kb: sy.w.id + '|cable', color: '#e09a2b'}); });
+  r.systems.forEach(sy => { if (sy.cable && sy.valve) signals.push({ka: byType('control').id + '|' + sy.cablePort, kb: sy.w.id + '|cable', color: '#e09a2b'}); });
   allOf('pump').forEach(pm => {
     const cc = byType('control'), port = linked(cc, 'pump', pm, 'cable') ? 'pump' : linked(cc, 'pump2', pm, 'cable') ? 'pump2' : null;
     if (port) signals.push({ka: cc.id + '|' + port, kb: pm.id + '|cable', color: '#8e44ad'});
   });
 
   running = true;
-  run = {phase: 'signal'};
+  run = {phase: 'signal', boxes: r.systems.filter(x => x.valve).map(x => x.w.id)};
   allOf('pot').forEach(p => { p.level = 0; p.watered = false; });
   paintAllPots();
   drawWires();
@@ -970,6 +1002,7 @@ async function startWater() {
     sigRoutes.forEach(sr => { const q = pointAt(sr.pts, sr.segs, t * sr.total); dot(sig, q.x, q.y, 7, sr.color); });
   });
   sig.remove();
+  if (run.abort) return endRun();
 
   // 2. the valves (and pump) open, and the water flows to each pot at the same time
   run.phase = 'water';
@@ -990,10 +1023,10 @@ async function startWater() {
     paintPot(ln.pot);
   })));
   gs.forEach(g => g.remove());
-
+  if (run.abort) return endRun();
+  lines.forEach(ln => { ln.pot.watered = true; ln.pot.level = 1; });
   running = false;
   run = null;
-  allOf('pot').forEach(p => { p.watered = true; p.level = 1; });
   setMsg('Your plant is watered! On a real HappyRoots this runs by itself on your schedule.', 'good', 12000);
   renderAll();
 }
