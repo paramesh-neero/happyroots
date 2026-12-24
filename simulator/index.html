@@ -126,10 +126,6 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 </style>
 </head>
 <body>
-<header class="site-header">
-  <a class="back-btn" href="../" aria-label="Back">←</a>
-  <a class="brand" href="../" aria-label="HappyRoots home"><img src="../images/logo.png" alt="HappyRoots" width="96" height="69"></a>
-</header>
 <div class="intro">
   <h1>HappyRoots Simulator</h1>
   <p>Drag the parts from the store onto the board. Click two matching points to join them. Switch everything on, set up the control module, and watch the water reach your plant.</p>
@@ -417,7 +413,7 @@ function stepsFor(r) {
      hint:'Click a red point on the power supply, then the red point on the control module. Then click the power supply to switch it on.'},
     {ok:r.cable, text:'Link the control module to the watering box with the control cable (connect the orange connections)',
      hint:'Click an orange point on the control module, then the orange point on the watering box.'},
-    {ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line after Tank then connect to watering Box and link the control cable to control module (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be shown reversed)',
+    {ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line after Tank and then connect to the water box and link it to the control module.',
      hint:'Join the tank outlet to the pump inlet, the pump outlet to the watering box, then the violet pump point on the control module to the pump.'},
     {ok:r.tubeLinked, text:'Join the watering box and plant pot in the same order with tubing (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be shown reversed)',
      hint:'Click a blue point on one part, then a blue point on the next, following the direction of the water. The water has to pass through the watering box.'},
@@ -712,10 +708,10 @@ function drawWires() {
   const svg = $('wires');
   const r0 = evaluate();
   const runOpen = !!(run && run.phase === 'water');
-  const tapKeys = sources().map(x => x.id + '|out');
-  const wet = (r0.parts && srcOn()) ? reachFrom(tapKeys, runOpen, runOpen && r0.pumpOn) : new Set();
+  const tapKeys = sources().filter(srcOnOf).map(x => x.id + '|out');
+  const wet = (r0.parts && tapKeys.length) ? reachFrom(tapKeys, runOpen, runOpen && r0.pumpOn) : new Set();
   // Inlet = pipe the tap fills on its own. It stays dashed (animated) while the tap is on.
-  const inlet = (r0.parts && srcOn()) ? reachFrom(tapKeys, false, false) : new Set();
+  const inlet = tapKeys.length ? reachFrom(tapKeys, false, false) : new Set();
   svg.innerHTML = '';
   canvas.querySelectorAll('.mid').forEach(n => n.remove());
   conns.forEach((cn, i) => {
@@ -725,7 +721,8 @@ function drawWires() {
     const line = document.createElementNS(NS, 'path');
     line.setAttribute('d', 'M ' + route[0].x + ' ' + route[0].y + route.slice(1).map(q => ' L ' + q.x + ' ' + q.y).join(''));
     const isWet = cn.kind === 'water' && wet.has(key(cn.a)) && wet.has(key(cn.b));
-    const isInlet = isWet && inlet.has(key(cn.a)) && inlet.has(key(cn.b));
+    // the tap-side pipe animates whenever a tap (or tank) is on, even before the set-up is complete
+    const isInlet = cn.kind === 'water' && inlet.has(key(cn.a)) && inlet.has(key(cn.b));
     line.setAttribute('class', cn.kind === 'water' ? ('water ' + (isInlet ? 'wet flowing' : isWet ? 'wet' : 'dry')) : cn.kind);
     svg.appendChild(line);
     const m = document.createElement('button');
