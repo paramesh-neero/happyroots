@@ -18,16 +18,21 @@ body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:
 .intro h1{margin:0;color:var(--g);font-size:1.5rem}
 .intro p{margin:2px 0 0;color:var(--mut);font-size:.92rem}
 .back-btn{background:none;border:none;color:#1C4A2A;text-decoration:none;font-size:2.4rem;font-weight:900;line-height:1;padding:0 10px 0 0;display:inline-block}
-.layout{display:grid;grid-template-columns:200px 1fr 260px;gap:14px;max-width:1200px;margin:12px auto;padding:0 20px}
+.layout{display:grid;grid-template-columns:300px 1fr 270px;gap:12px;max-width:1360px;margin:10px auto;padding:0 16px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.8rem;color:var(--mut);margin:0 0 6px}
+.legend i{display:inline-block;width:22px;height:6px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.grp-body{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grp-body .item{margin-bottom:0}
+.grp-body .item.info{grid-column:1/-1}
 @media (max-width:900px){.layout{grid-template-columns:1fr}}
 .panel{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .panel h2{font-size:1rem;margin:0 0 8px;color:var(--g)}
-.item{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:8px;border:1px solid #cfe3d4;border-radius:10px;background:#fbfffc;cursor:grab;user-select:none;touch-action:none}
+.item{display:flex;align-items:center;gap:6px;padding:6px 7px;margin-bottom:6px;border:1px solid #cfe3d4;border-radius:10px;background:#fbfffc;cursor:grab;user-select:none;touch-action:none}
 .item .ic{font-size:1.4rem}
-.item small{display:block;color:var(--mut);font-size:.75rem}
+.item small{display:block;color:var(--mut);font-size:.68rem;line-height:1.25}
 .item.dim{opacity:.45;cursor:default}
 .item.info{cursor:default;background:#fff}
-#canvas{position:relative;height:720px;border-radius:12px;background-color:#fff;background-image:radial-gradient(#d7e8dc 1px,transparent 1px);background-size:20px 20px;overflow:hidden;touch-action:none;border:2px dashed #cfe3d4}
+#canvas{position:relative;height:600px;border-radius:12px;background-color:#fff;background-image:radial-gradient(#d7e8dc 1px,transparent 1px);background-size:20px 20px;overflow:hidden;touch-action:none;border:2px dashed #cfe3d4}
 #wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #wires path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 #wires path.water{stroke:#c8d6cc;stroke-width:8}
@@ -83,7 +88,7 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 .scn-b:disabled{background:#fff;color:#7d9283;border-color:#cfe3d4}
 .scn-b small{display:block;font-weight:400;font-size:.72rem}
 .cimg{width:auto;max-width:92%;object-fit:contain;display:block;margin-top:6px}
-.simg{width:58px;height:58px;object-fit:contain;flex:none}
+.simg{width:44px;height:44px;object-fit:contain;flex:none}
 .comp.fit .ic{font-size:1.1rem}
 .comp.fit .lbl{font-size:.72rem}
 .comp.fit .st{display:none}
@@ -97,7 +102,7 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 .grp summary::before{content:'▸ ';}
 .grp[open] summary::before{content:'▾ ';}
 .grp-body{padding-top:4px}
-.sicon{width:58px;height:58px;flex:none;display:inline-block}
+.sicon{width:44px;height:44px;flex:none;display:inline-block}
 .sicon svg,.bicon svg{width:100%;height:100%;display:block}
 .bicon{width:66px;height:66px;margin:0 auto}
 .comp.fit .bicon{width:46px;height:46px}
@@ -139,6 +144,7 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
   </div>
 
   <div>
+    <div class="legend"><span><i style="background:#2bb0e0"></i>Blue: water line</span><span><i style="background:#e09a2b"></i>Orange: control cable</span><span><i style="background:#8e44ad"></i>Violet: pump signal</span></div>
     <div id="canvas"><svg id="wires"></svg></div>
     <div class="panel" style="margin-top:12px">
       <div style="display:flex;flex-wrap:wrap;align-items:center">
@@ -366,10 +372,10 @@ function stepsFor(r) {
      hint:'Click a red point on the power supply, then the red point on the control module. Then click the power supply to switch it on.'},
     {ok:r.cable, text:'Link the control module to the watering box with the control cable (connect the orange connections)',
      hint:'Click an orange point on the control module, then the orange point on the watering box.'},
-    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot with tubing (click on the blue connections as per the direction of water flow)',
+    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot in the same order with tubing (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be show reversed)',
      hint:'Click a blue point on one part, then a blue point on the next, following the direction of the water. The water has to pass through the watering box.'},
     ...extra,
-    {ok:r.config, text:'Set up outlet 1 on the control module and save in the popup window.',
+    {ok:r.config, text:'Enable outlet 1 by clicking on the control module and save in the popup window.',
      hint:'Click the control module, tick Outlet 1 on, choose a start time and a run time, then press Save settings.'},
     {ok:r.tap, text:'Turn the water tap on by clicking on the water Tap.',
      hint:'The water pipe is off. Click the water tap to turn it on.'}
@@ -487,11 +493,9 @@ function renderStore() {
   const st = $('store');
   st.innerHTML = '';
   const groups = [
-    {title: 'HappyRoots Modules', items: ['power', 'control', 'waterbox', 'tap', 'tank', 'pot', 'pump']},
+    {title: 'HappyRoots Modules', items: ['power', 'control', 'waterbox', 'tap', 'pot', 'tank', 'pump']},
     {title: 'Connections', items: ['tee', 'straight', 'elbow'], info: [
-      ['Tubing', 'Click a blue point on one part, then a blue point on another. Joints can be chained.', SV_TUBE],
-      ['Control cable', 'Click an orange point on the control module, then the watering box.', SV_CABLE],
-      ['Pump signal', 'Click a violet point on the control module, then the booster pump.', SV_SIGNAL]]}
+      ['Tubing', 'Click a blue point on one part, then a blue point on another. Joints can be chained.', SV_TUBE]]}
   ];
   groups.forEach(g => {
     const det = document.createElement('details');
