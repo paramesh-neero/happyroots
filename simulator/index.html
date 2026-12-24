@@ -292,6 +292,17 @@ function issuesFor(r) {
   if (!r.tap) out.push({lvl:'warn', text:'Water tap is OFF. The pipe is empty. Click the water tap to turn it on.'});
   return out;
 }
+function moodOf(c) { return c.level >= 1 ? '😄' : c.level >= 0.5 ? '😐' : '😢'; }
+function potStatus(c) { return c.level >= 1 ? 'Fully watered ✓' : c.level >= 0.5 ? 'Half watered' : 'Dry'; }
+function paintPot() {
+  const pot = byType('pot');
+  if (!pot) return;
+  const el = document.querySelector(`.comp[data-id="${pot.id}"]`);
+  if (!el) return;
+  el.querySelector('.ic').textContent = moodOf(pot) + ' 🪴';
+  el.querySelector('.fill').style.height = Math.round(pot.level * 100) + '%';
+  el.querySelector('.st').textContent = potStatus(pot);
+}
 function renderIssues(r) {
   const list = issuesFor(r);
   if (!list.length) list.push({lvl:'ok', text:"All set. Start today's schedule is active."});
@@ -324,7 +335,7 @@ function statusText(c, r) {
   if (c.type === 'control') return (c.cfg.saved && c.cfg.enabled) ? 'Outlet 1 ready' : 'Not set up yet';
   if (c.type === 'waterbox') return run ? (run.phase === 'signal' ? 'Signal on the way' : 'Valve open') : 'Valve closed';
   if (c.type === 'pump') return run && run.phase === 'water' ? 'Pump running' : 'Pump waiting';
-  if (c.type === 'pot') return c.watered ? 'Watered ✓' : 'Dry';
+  if (c.type === 'pot') return potStatus(c);
   return '';
 }
 
@@ -391,7 +402,7 @@ function addComp(type, x, y) {
     y = 30 + Math.floor(n / 3) * 170;
   }
   comps.push({id: nextId++, type, x: clamp(x, 0, W - d.w), y: clamp(y, 0, H - d.h),
-              on: false, cfg: {enabled:false, start:'06:00', secs:5, saved:false}, watered: false});
+              on: false, cfg: {enabled:false, start:'06:00', secs:5, saved:false}, watered: false, level: 0});
   renderAll();
 }
 function removeComp(id) {
@@ -581,8 +592,8 @@ function renderAll() {
     el.style.width = d.w + 'px';
     el.style.height = d.h + 'px';
     el.innerHTML = (c.type === 'control' ? `<span class="led${r.power ? ' on' : ''}"></span>` : '') + `<button class="trash" title="Remove this part">✕</button>` +
-      `<div class="fill" style="height:${c.type === 'pot' && c.watered ? '55%' : '0'}"></div>` +
-      (d.img ? `<img src="${d.img}" alt="" class="cimg" style="height:${d.imgH}px">` : `<div class="ic">${d.icon}</div>`) + `<div class="lbl">${d.short || d.label}</div>` +
+      `<div class="fill" style="height:${c.type === 'pot' ? Math.round((c.level || 0) * 100) + '%' : '0'}"></div>` +
+      (d.img ? `<img src="${d.img}" alt="" class="cimg" style="height:${d.imgH}px">` : `<div class="ic">${c.type === 'pot' ? moodOf(c) + ' 🪴' : d.icon}</div>`) + `<div class="lbl">${d.short || d.label}</div>` +
       `<div class="st">${statusText(c, r)}</div>`;
     const trash = el.querySelector('.trash');
     trash.onpointerdown = e => e.stopPropagation();
@@ -781,6 +792,8 @@ async function startWater() {
 
   running = true;
   run = {phase: 'signal'};
+  const potAtStart = byType('pot');
+  if (potAtStart) { potAtStart.level = 0; potAtStart.watered = false; }
   drawWires();
   updateAll();
 
@@ -805,17 +818,21 @@ async function startWater() {
   $('wires').appendChild(g);
   await animate(12000, t => {
     g.innerHTML = '';
+    const laps = 10;
     for (let k = 0; k < 6; k++) {
-      const tk = Math.max(0, t - k * 0.05);
-      const p = pointAt(pts, segs, tk * total);
+      const u = t * laps - k * 0.06;
+      if (u < 0) continue;
+      const p = pointAt(pts, segs, (u % 1) * total);
       dot(g, p.x, p.y, 6, '#2bb0e0');
     }
+    const potNow = byType('pot');
+    if (potNow) { potNow.level = t; paintPot(); }
   });
   g.remove();
   running = false;
   run = null;
   const pot = byType('pot');
-  if (pot) pot.watered = true;
+  if (pot) { pot.watered = true; pot.level = 1; }
   setMsg('Your plant is watered! On a real HappyRoots this runs by itself on your schedule.', 'good', 12000);
   renderAll();
 }
