@@ -526,7 +526,10 @@ function drawWires() {
   const svg = $('wires');
   const r0 = evaluate();
   const runOpen = !!(run && run.phase === 'water');
-  const wet = (r0.parts && byType('tap').on) ? reachFrom(byType('tap').id + '|out', runOpen, runOpen && r0.pumpOn) : new Set();
+  const tapKey = byType('tap') ? byType('tap').id + '|out' : '';
+  const wet = (r0.parts && byType('tap').on) ? reachFrom(tapKey, runOpen, runOpen && r0.pumpOn) : new Set();
+  // Inlet = pipe the tap fills on its own. It stays dashed (animated) while the tap is on.
+  const inlet = (r0.parts && byType('tap').on) ? reachFrom(tapKey, false, false) : new Set();
   svg.innerHTML = '';
   canvas.querySelectorAll('.mid').forEach(n => n.remove());
   conns.forEach((cn, i) => {
@@ -536,7 +539,8 @@ function drawWires() {
     line.setAttribute('x1', A.x); line.setAttribute('y1', A.y);
     line.setAttribute('x2', B.x); line.setAttribute('y2', B.y);
     const isWet = cn.kind === 'water' && wet.has(key(cn.a)) && wet.has(key(cn.b));
-    line.setAttribute('class', cn.kind === 'water' ? ('water ' + (isWet ? 'wet flowing' : 'dry')) : cn.kind);
+    const isInlet = isWet && inlet.has(key(cn.a)) && inlet.has(key(cn.b));
+    line.setAttribute('class', cn.kind === 'water' ? ('water ' + (isInlet ? 'wet flowing' : isWet ? 'wet' : 'dry')) : cn.kind);
     svg.appendChild(line);
     const m = document.createElement('button');
     m.className = 'mid';
