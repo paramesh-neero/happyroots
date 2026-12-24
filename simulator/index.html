@@ -86,6 +86,9 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
 .scn{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 .scn-b{padding:8px 12px;border-radius:10px;border:2px solid var(--g);background:#fff;color:var(--g);font-weight:600;font-size:.85rem;cursor:pointer;text-align:left}
 .scn-b.active{background:var(--g);color:#fff}
+.scn-b{display:flex;align-items:center;gap:8px}
+.scn-ic{font-size:1.3rem;line-height:1}
+.scn-img{width:34px;height:34px;object-fit:contain;flex:none}
 .scn-b:disabled{background:#fff;color:#7d9283;border-color:#cfe3d4}
 .scn-b small{display:block;font-weight:400;font-size:.72rem}
 .cimg{width:auto;max-width:92%;object-fit:contain;display:block;margin-top:6px}
@@ -131,15 +134,15 @@ button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
   <h1>HappyRoots Simulator</h1>
   <p>Drag the parts from the store onto the board. Click two matching points to join them. Switch everything on, set up the control module, and watch the water reach your plant.</p>
   <div class="scn">
-    <button class="scn-b active" id="scn1">On your water line <small>single tap</small></button>
-    <button class="scn-b" id="scn2">With a storage tank <small>tank supplies water</small></button>
-    <button class="scn-b" id="scn3">PRO setup <small>full store</small></button>
+    <button class="scn-b active" id="scn1"><span class="scn-ic">🚰</span>On your water line</button>
+    <button class="scn-b" id="scn2"><span class="scn-ic">🛢️</span>With a storage tank</button>
+    <button class="scn-b" id="scn3"><img id="scn3img" class="scn-img" alt="">PRO setup</button>
   </div>
 </div>
 
 <div class="layout">
   <div class="panel">
-    <h2>Store</h2>
+    <h2>🧰 Store</h2>
     <div id="store"></div>
     <p style="font-size:.8rem;color:var(--mut);margin:4px 0 0">Drag a part onto the board, or click it to add it.</p>
   </div>
@@ -225,7 +228,14 @@ function storeList() { return scenario === 2 ? STORE2 : scenario === 3 ? STORE3 
 // the water source: the tap (scenario 1) or the storage tank, which is always full (scenario 2)
 function srcType() { return scenario === 2 ? 'tank' : 'tap'; }
 function srcComp() { return byType(srcType()); }
-function srcOn() { const s = srcComp(); return scenario === 2 ? !!s : !!(s && s.on); }
+function allOf(type) { return comps.filter(c => c.type === type); }
+// PRO: two watering boxes and two pots (each box waters its own pot)
+function maxOf(type) { return scenario === 3 && ['waterbox', 'pot', 'tap', 'tank', 'pump'].includes(type) ? 2 : 1; }
+function srcTypes() { return scenario === 2 ? ['tank'] : scenario === 3 ? ['tap', 'tank'] : ['tap']; }
+function sources() { return comps.filter(c => srcTypes().includes(c.type)); }
+function srcOnOf(x) { return x.type === 'tank' || !!x.on; }
+function isOpen(v, c) { return v === true || (v instanceof Set && v.has(c.id)); }
+function srcOn() { return sources().some(srcOnOf); }
 const FITTINGS = ['tee', 'straight', 'elbow'];
 
 let comps = [], conns = [], nextId = 1;
@@ -268,7 +278,7 @@ function buildAdj(valveOpen, pumpOn) {
       const wp = DEFS[c.type].ports.filter(q => q.kind === 'water').map(q => c.id + '|' + q.id);
       wp.forEach(x => wp.forEach(y => { if (x !== y) add(x, y); }));
     }
-    if (c.type === 'waterbox' && valveOpen) {
+    if (c.type === 'waterbox' && isOpen(valveOpen, c)) {
       DEFS.waterbox.ports.filter(q => /^o\d$/.test(q.id)).forEach(q => both(c.id + '|in', c.id + '|' + q.id));
     }
     if (c.type === 'pump' && pumpOn) {
@@ -278,11 +288,11 @@ function buildAdj(valveOpen, pumpOn) {
   });
   return adj;
 }
-function findPath(sc, spid, gc, gpid, valveOpen, pumpOn) {
+function findPathFrom(starts, gc, gpid, valveOpen, pumpOn) {
   const adj = buildAdj(valveOpen, pumpOn);
-  const start = sc.id + '|' + spid, goal = gc.id + '|' + gpid;
-  const prev = new Map([[start, null]]);
-  const queue = [start];
+  const goal = gc.id + '|' + gpid;
+  const prev = new Map(starts.map(k => [k, null]));
+  const queue = [...starts];
   while (queue.length) {
     const n = queue.shift();
     if (n === goal) break;
@@ -295,10 +305,13 @@ function findPath(sc, spid, gc, gpid, valveOpen, pumpOn) {
   for (let n = goal; n !== null; n = prev.get(n)) path.unshift(n);
   return path;
 }
+function findPath(sc, spid, gc, gpid, valveOpen, pumpOn) {
+  return findPathFrom([sc.id + '|' + spid], gc, gpid, valveOpen, pumpOn);
+}
 function reachFrom(start, valveOpen, pumpOn) {
   const adj = buildAdj(valveOpen, pumpOn);
-  const seen = new Set([start]);
-  const queue = [start];
+  const seen = new Set(Array.isArray(start) ? start : [start]);
+  const queue = [...seen];
   while (queue.length) {
     const n = queue.shift();
     (adj.get(n) || []).forEach(nb => { if (!seen.has(nb)) { seen.add(nb); queue.push(nb); } });
@@ -308,44 +321,59 @@ function reachFrom(start, valveOpen, pumpOn) {
 
 /* ---------- rules: what is connected and switched on ---------- */
 function evaluate() {
-  const t = srcComp(), c = byType('control'), w = byType('waterbox'), p = byType('pot'), pw = byType('power'), pm = byType('pump');
-  const parts = !!(t && c && w && p && pw);
+  const srcs = sources(), c = byType('control'), pw = byType('power'), pms = allOf('pump');
+  const boxes = allOf('waterbox'), pots = allOf('pot');
+  const parts = !!(srcs.length && c && pw && boxes.length && boxes.length === pots.length);
   if (!parts) return {parts, tube:false, tubeLinked:false, cable:false, powerLinked:false, powerOn:false, power:false,
                       config:false, outletSaved:false, tap:false, valve:false, ready:false,
-                      pumpPlaced:!!pm, pumpSignal:false, pumpOn:false, pumpInLine:false};
+                      pumpPlaced:pms.length > 0, pumpSignal:false, pumpOn:false, pumpInLine:false, systems:[]};
   const powerLinked = linked(pw, 'out', c, 'power');
   const powerOn = !!pw.on;
   const power = powerLinked && powerOn;
   const outletSaved = !!c.cfg.saved;
   const config = outletSaved && c.cfg.enabled && c.cfg.secs >= 1 && c.cfg.secs <= 3600;
-  const tap = srcOn();
-  const cable = linked(c, 'cable', w, 'cable');
-  // The water box valve opens only when power, cable and outlet settings are all ready.
-  const valve = cable && power && config;
+  const tap = srcs.some(srcOnOf);
+  // each watering box has its own control cable: the first on orange point 1, the second on orange point 2
+  const systems = boxes.map((w, i) => {
+    const cablePort = i === 0 ? 'cable' : 'cable2';
+    const cable = linked(c, cablePort, w, 'cable');
+    const valve = cable && power && config;
+    const pot = pots[i];
+    const path = findPathFrom(srcs.map(x => x.id + '|out'), pot, 'in', new Set([w.id]), true);
+    const tube = !!path && path.includes(w.id + '|in');
+    return {w, pot, cable, cablePort, valve, path, tube};
+  });
+  const cable = systems.every(x => x.cable);
+  // The water box valves open only when power, cable and outlet settings are all ready.
+  const valve = systems.every(x => x.valve);
   // The booster pump runs when the control module signals it (orange) and the system is powered and set up.
-  const pumpPlaced = !!pm;
-  const pumpSignal = pumpPlaced && linked(c, 'pump', pm, 'cable');
+  const pumpPlaced = pms.length > 0;
+  const pumpSignal = pms.some(pm => linked(c, 'pump', pm, 'cable'));
   const pumpOn = pumpSignal && power && config;
-  const path = findPath(t, 'out', p, 'in', true, true);
-  const pumpInLine = pumpPlaced && !!path && path.includes(pm.id + '|in');
-  const tubeLinked = !!path && path.includes(w.id + '|in') && (!pumpPlaced || pumpInLine);
-  // Water flows only when the tubing is complete, the valve is open, the tap is on and the pump (if fitted) runs.
+  const pumpInLine = pumpPlaced && systems.every(x => !!x.path && pms.some(pm => x.path.includes(pm.id + '|in')));
+  const tubeLinked = systems.every(x => x.tube) && (!pumpPlaced || pumpInLine);
+  // Water flows only when the tubing is complete, the valves are open, the tap is on and the pump (if fitted) runs.
   const ready = tubeLinked && valve && tap && (!pumpPlaced || pumpOn);
   return {parts, tube:tubeLinked, tubeLinked, cable, powerLinked, powerOn, power, config, outletSaved, tap, valve, ready,
-          pumpPlaced, pumpSignal, pumpOn, pumpInLine};
+          pumpPlaced, pumpSignal, pumpOn, pumpInLine, systems};
 }
 function issuesFor(r) {
   if (!comps.length) return [{lvl:'info', text:'Start by dragging the parts from the store onto the board.'}];
   const out = [];
   const missing = storeList().filter(t => !byType(t));
   if (missing.length) out.push({lvl:'info', text:'Missing parts: ' + missing.map(t => DEFS[t].label).join(', ') + '. Drag them from the store.'});
-  if (!r.parts) return out;
+  if (!r.parts) {
+    if (allOf('waterbox').length !== allOf('pot').length) out.push({lvl:'info', text:'Each watering box needs its own plant pot. Add a pot for every box.'});
+    return out;
+  }
   // same order as the checklist
   if (!r.powerLinked) out.push({lvl:'err', text:'Power supply is not connected to the control module. Join the red points.'});
   else if (!r.powerOn) out.push({lvl:'warn', text:'Power is OFF. Click the power supply to switch it on.'});
   if (!r.cable) out.push({lvl:'err', text:'Control cable is not linked. The control module cannot open the watering box valve.'});
-  if (!r.tubeLinked) out.push({lvl:'err', text:'Tubing is incomplete. Water needs a path from the tap, through the booster pump (if fitted) and the watering box, to the pot.'});
-  if (r.pumpPlaced && !r.pumpSignal) out.push({lvl:'warn', text:'Booster pump is not running. Join the violet pump point on the control module to the pump.'});
+  const tubeMsg = !r.tubeLinked ? {lvl:'err', text:'Tubing is incomplete. Water needs a path from the tap, through the booster pump (if fitted) and the watering box, to the pot.'} : null;
+  const pumpMsg = (r.pumpPlaced && !r.pumpSignal) ? {lvl:'warn', text:'Booster pump is not running. Join the violet pump point on the control module to the pump.'} : null;
+  if (scenario === 2) out.push(...[pumpMsg, tubeMsg].filter(Boolean));
+  else out.push(...[tubeMsg, pumpMsg].filter(Boolean));
   if (!r.config) out.push({lvl:'warn', text: r.outletSaved
       ? 'Outlet 1 is OFF. Click the control module, tick "Outlet 1 on" and save.'
       : 'Outlet 1 is not set up. Click the control module, set it up and save in the pop-up.'});
@@ -355,8 +383,9 @@ function issuesFor(r) {
 }
 function moodOf(c) { return c.level >= 1 ? '😄' : c.level >= 0.5 ? '😐' : '😢'; }
 function potStatus(c) { return c.level >= 1 ? 'Fully watered ✓' : c.level >= 0.5 ? 'Half watered' : 'Dry'; }
-function paintPot() {
-  const pot = byType('pot');
+function paintAllPots() { allOf('pot').forEach(pt => paintPot(pt)); }
+function paintPot(pot0) {
+  const pot = pot0 || byType('pot');
   if (!pot) return;
   const el = document.querySelector(`.comp[data-id="${pot.id}"]`);
   if (!el) return;
@@ -379,10 +408,10 @@ function stepsFor(r) {
      hint:'Click a red point on the power supply, then the red point on the control module. Then click the power supply to switch it on.'},
     {ok:r.cable, text:'Link the control module to the watering box with the control cable (connect the orange connections)',
      hint:'Click an orange point on the control module, then the orange point on the watering box.'},
-    {ok:r.tubeLinked, text:'Join the tap, watering box and plant pot in the same order with tubing (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be show reversed)',
-     hint:'Click a blue point on one part, then a blue point on the next, following the direction of the water. The water has to pass through the watering box.'},
-    {ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line after Tank then connect to watering Box and link the control cable to control module',
+    {ok:r.pumpInLine && r.pumpSignal, text:'Fit the booster pump in the water line after Tank then connect to watering Box and link the control cable to control module (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be shown reversed)',
      hint:'Join the tank outlet to the pump inlet, the pump outlet to the watering box, then the violet pump point on the control module to the pump.'},
+    {ok:r.tubeLinked, text:'Join the watering box and plant pot in the same order with tubing (click on the blue connections as per the direction of water flow, if click in revers direction the water flow animation will be shown reversed)',
+     hint:'Click a blue point on one part, then a blue point on the next, following the direction of the water. The water has to pass through the watering box.'},
     {ok:r.config, text:'Enable outlet 1 by clicking on the control module and save in the popup window.',
      hint:'Click the control module, tick Outlet 1 on, choose a start time and a run time, then press Save settings.'},
     {ok:r.tap, text:'The storage tank supplies the water. Nothing to turn on but make sure that enough water is available.',
@@ -486,16 +515,32 @@ $('cfgSave').onclick = () => {
 const SPOT = {power:{x:'L',y:'T'}, control:{x:'C',y:'T'}, waterbox:{x:'C',y:'M'}, tap:{x:'L',y:'M',dy:-70},
               tank:{x:'L',y:'M',dy:60}, pot:{x:'C',y:'B'}, pump:{x:'L',y:'B'}};
 const SPOT2 = {pump:{x:'L',y:'M'}, tank:{x:'L',y:'B'}};  // With a storage tank
+// PRO: fixed places for the first and second copy of each part (W, H = board size)
+const PRO_POS = {
+  power:    [(W, H, d) => ({x: 30, y: 16})],
+  control:  [(W, H, d) => ({x: (W - d.w) / 2, y: 16})],
+  waterbox: [(W, H, d) => ({x: (W - d.w) / 2, y: (H - d.h) / 2}), (W, H, d) => ({x: W - d.w - 16, y: 240})],
+  pot:      [(W, H, d) => ({x: (W - d.w) / 2, y: H - d.h - 16}), (W, H, d) => ({x: W - d.w - 16, y: H - d.h - 16})],
+  tank:     [(W, H, d) => ({x: 30, y: H - d.h - 16}), (W, H, d) => ({x: W - d.w - 16, y: 500})],
+  pump:     [(W, H, d) => ({x: 30, y: (H - d.h) / 2}), (W, H, d) => ({x: W - d.w - 16, y: 390})],
+  tap:      [(W, H, d) => ({x: 30, y: 120}), (W, H, d) => ({x: 30, y: 220})]
+};
 function spotFor(type) {
-  const d = DEFS[type], W = canvas.clientWidth || 900, H = canvas.clientHeight || 720, sp = (scenario === 2 && SPOT2[type]) || SPOT[type];
-  const x = sp.x === 'L' ? 30 : sp.x === 'C' ? (W - d.w) / 2 : W - d.w - 16;
-  let y = (sp.y === 'T' ? 16 : sp.y === 'M' ? (H - d.h) / 2 : H - d.h - 16) + (sp.dy || 0);
-  // a second part of the same kind is stepped down so it never sits exactly on the first
+  const d = DEFS[type], W = canvas.clientWidth || 900, H = canvas.clientHeight || 600;
+  let x, y;
+  const fixed = scenario === 3 && PRO_POS[type] && PRO_POS[type][allOf(type).length];
+  if (fixed) ({x, y} = fixed(W, H, d));
+  else {
+    const sp = (scenario === 2 && SPOT2[type]) || SPOT[type];
+    x = sp.x === 'L' ? 30 : sp.x === 'C' ? (W - d.w) / 2 : W - d.w - 16;
+    y = (sp.y === 'T' ? 16 : sp.y === 'M' ? (H - d.h) / 2 : H - d.h - 16) + (sp.dy || 0);
+  }
+  // a part placed on top of another is stepped down so it never sits exactly on it
   while (comps.some(c => Math.abs(c.x - x) < 4 && Math.abs(c.y - y) < 4)) y += 30;
   return {x, y};
 }
 function addComp(type, x, y) {
-  if (!DEFS[type].fitting && byType(type)) { setMsg(DEFS[type].label + ' is already on the board.', 'err'); return; }
+  if (!DEFS[type].fitting && allOf(type).length >= maxOf(type)) { setMsg(DEFS[type].label + ' is already on the board.', 'err'); return; }
   const d = DEFS[type], W = canvas.clientWidth, H = canvas.clientHeight;
   if (SPOT[type]) ({x, y} = spotFor(type));
   else if (x == null) {
@@ -531,7 +576,7 @@ function renderStore() {
     body.className = 'grp-body';
     g.items.forEach(type => {
       const d = DEFS[type];
-      const on = !d.fitting && !!byType(type);
+      const on = !d.fitting && allOf(type).length >= maxOf(type);
       const el = document.createElement('div');
       el.className = 'item' + (on ? ' dim' : '');
       const icon = d.img ? `<img src="${d.img}" alt="" class="simg">` : `<span class="sicon">${d.svg || d.icon}</span>`;
@@ -644,10 +689,10 @@ function drawWires() {
   const svg = $('wires');
   const r0 = evaluate();
   const runOpen = !!(run && run.phase === 'water');
-  const tapKey = srcComp() ? srcComp().id + '|out' : '';
-  const wet = (r0.parts && srcOn()) ? reachFrom(tapKey, runOpen, runOpen && r0.pumpOn) : new Set();
+  const tapKeys = sources().map(x => x.id + '|out');
+  const wet = (r0.parts && srcOn()) ? reachFrom(tapKeys, runOpen, runOpen && r0.pumpOn) : new Set();
   // Inlet = pipe the tap fills on its own. It stays dashed (animated) while the tap is on.
-  const inlet = (r0.parts && srcOn()) ? reachFrom(tapKey, false, false) : new Set();
+  const inlet = (r0.parts && srcOn()) ? reachFrom(tapKeys, false, false) : new Set();
   svg.innerHTML = '';
   canvas.querySelectorAll('.mid').forEach(n => n.remove());
   conns.forEach((cn, i) => {
@@ -879,35 +924,39 @@ function dot(parent, x, y, r, fill) {
 async function startWater() {
   const r = evaluate();
   if (!r.ready || running) return;
-  const path = findPath(srcComp(), 'out', byType('pot'), 'in', true, true);
-  if (!path) { setMsg('Water cannot reach the pot. Check the tubing.', 'err'); return; }
   const nodeXY = k => { const [cid, pid] = k.split('|'); const q = portPos({cid: Number(cid), pid}); return {x: q.x, y: q.y}; };
-  // the water animation starts at the valve (or the pump, if fitted), where the outlet begins
-  const isPassage = k => { const cid = Number(k.split('|')[0]); return k.endsWith('|in') && (cid === byType('waterbox').id || (byType('pump') && cid === byType('pump').id)); };
-  const si = Math.max(0, path.findIndex(isPassage));
-  const wpath = path.slice(si);
-  const pts = [];
-  for (let i = 0; i < wpath.length - 1; i++) {
-    const A = nodeXY(wpath[i]), B = nodeXY(wpath[i + 1]);
-    const sameComp = wpath[i].split('|')[0] === wpath[i + 1].split('|')[0];
-    if (sameComp) pts.push(A); else pts.push(...routeBetween(wpath[i], wpath[i + 1]).slice(0, -1));
-  }
-  pts.push(nodeXY(wpath[wpath.length - 1]));
-  const segs = [];
-  for (let i = 0; i < pts.length - 1; i++) segs.push(Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y));
-  const total = segs.reduce((a, b) => a + b, 0);
+  const pumpIds = allOf('pump').map(x => x.id);
+  // one water line per watering box, from the tap (or tank) to its own pot
+  const lines = r.systems.map(sy => {
+    // the water animation starts at the valve (or the pump, if fitted), where the outlet begins
+    const isPassage = k => { const cid = Number(k.split('|')[0]); return k.endsWith('|in') && (cid === sy.w.id || pumpIds.includes(cid)); };
+    const si = Math.max(0, sy.path.findIndex(isPassage));
+    const wpath = sy.path.slice(si);
+    const pts = [];
+    for (let i = 0; i < wpath.length - 1; i++) {
+      const A = nodeXY(wpath[i]), B = nodeXY(wpath[i + 1]);
+      const sameComp = wpath[i].split('|')[0] === wpath[i + 1].split('|')[0];
+      if (sameComp) pts.push(A); else pts.push(...routeBetween(wpath[i], wpath[i + 1]).slice(0, -1));
+    }
+    pts.push(nodeXY(wpath[wpath.length - 1]));
+    const segs = [];
+    for (let i = 0; i < pts.length - 1; i++) segs.push(Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y));
+    const total = segs.reduce((a, b) => a + b, 0);
+    return {pts, segs, total, pot: sy.pot};
+  });
   const signals = [];
-  if (r.cable) signals.push({ka: byType('control').id + '|cable', kb: byType('waterbox').id + '|cable', color: '#e09a2b'});
-  if (r.pumpSignal) signals.push({ka: byType('control').id + '|pump', kb: byType('pump').id + '|cable', color: '#8e44ad'});
+  r.systems.forEach(sy => { if (sy.cable) signals.push({ka: byType('control').id + '|' + sy.cablePort, kb: sy.w.id + '|cable', color: '#e09a2b'}); });
+  const sigPump = allOf('pump').find(pm => linked(byType('control'), 'pump', pm, 'cable'));
+  if (sigPump) signals.push({ka: byType('control').id + '|pump', kb: sigPump.id + '|cable', color: '#8e44ad'});
 
   running = true;
   run = {phase: 'signal'};
-  const potAtStart = byType('pot');
-  if (potAtStart) { potAtStart.level = 0; potAtStart.watered = false; paintPot(); }
+  allOf('pot').forEach(p => { p.level = 0; p.watered = false; });
+  paintAllPots();
   drawWires();
   updateAll();
 
-  // 1. the control signal travels to the watering box (and the pump, if fitted)
+  // 1. the control signal travels to each watering box (and the pump, if fitted)
   const sig = document.createElementNS(NS, 'g');
   $('wires').appendChild(sig);
   const sigRoutes = signals.map(sg => {
@@ -920,29 +969,29 @@ async function startWater() {
   });
   sig.remove();
 
-  // 2. the valve (and pump) open, and the outlet water flows to the pot
+  // 2. the valves (and pump) open, and the water flows to each pot at the same time
   run.phase = 'water';
   drawWires();
   renderAll();
-  const g = document.createElementNS(NS, 'g');
-  $('wires').appendChild(g);
-  await animate(12000, t => {
+  const gs = lines.map(() => { const x = document.createElementNS(NS, 'g'); $('wires').appendChild(x); return x; });
+  await Promise.all(lines.map((ln, i) => animate(12000, t => {
+    const g = gs[i];
     g.innerHTML = '';
     const laps = 10;
     for (let k = 0; k < 6; k++) {
       const u = t * laps - k * 0.06;
       if (u < 0) continue;
-      const p = pointAt(pts, segs, (u % 1) * total);
+      const p = pointAt(ln.pts, ln.segs, (u % 1) * ln.total);
       dot(g, p.x, p.y, 6, '#2bb0e0');
     }
-    const potNow = byType('pot');
-    if (potNow) { potNow.level = t; paintPot(); }
-  });
-  g.remove();
+    ln.pot.level = t;
+    paintPot(ln.pot);
+  })));
+  gs.forEach(g => g.remove());
+
   running = false;
   run = null;
-  const pot = byType('pot');
-  if (pot) { pot.watered = true; pot.level = 1; }
+  allOf('pot').forEach(p => { p.watered = true; p.level = 1; });
   setMsg('Your plant is watered! On a real HappyRoots this runs by itself on your schedule.', 'good', 12000);
   renderAll();
 }
@@ -952,6 +1001,7 @@ $('startBtn').onclick = startWater;
 function setScenario(n) {
   if (scenario === n) return;
   scenario = n;
+  canvas.style.height = n === 3 ? '740px' : '';
   $('scn1').classList.toggle('active', n === 1);
   $('scn2').classList.toggle('active', n === 2);
   $('scn3').classList.toggle('active', n === 3);
@@ -962,6 +1012,7 @@ function setScenario(n) {
 $('scn1').onclick = () => setScenario(1);
 $('scn2').onclick = () => setScenario(2);
 $('scn3').onclick = () => setScenario(3);
+$('scn3img').src = DEFS.control.img;
 $('resetBtn').onclick = () => {
   comps = []; conns = []; selected = null; pending = null; running = false; run = null; transient = null; cfgFor = null;
   $('wires').innerHTML = '';
