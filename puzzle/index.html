@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HappyRoots Puzzle · Connect your system</title>
+<style>
+:root{--g:#2e6b3a;--g2:#1f4f2b;--b:#2bb0e0;--o:#e09a2b;--r:#d64545;--bg:#f2f8f4;--mut:#5b6b60}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:#1b1b1b}
+header{padding:18px 20px 6px;max-width:1200px;margin:0 auto}
+header h1{margin:6px 0 0;color:var(--g);font-size:1.7rem}
+header p{margin:6px 0 0;color:var(--mut)}
+a.back{color:var(--g);font-size:.9rem;text-decoration:none}
+.layout{display:grid;grid-template-columns:200px 1fr 260px;gap:14px;max-width:1200px;margin:12px auto;padding:0 20px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.panel h2{font-size:1rem;margin:0 0 8px;color:var(--g)}
+.item{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:8px;border:1px solid #cfe3d4;border-radius:10px;background:#fbfffc;cursor:grab;user-select:none;touch-action:none}
+.item .ic{font-size:1.4rem}
+.item small{display:block;color:var(--mut);font-size:.75rem}
+.item.dim{opacity:.45;cursor:default}
+.item.info{cursor:default;background:#fff}
+#canvas{position:relative;height:520px;border-radius:12px;background-color:#fff;background-image:radial-gradient(#d7e8dc 1px,transparent 1px);background-size:20px 20px;overflow:hidden;touch-action:none;border:2px dashed #cfe3d4}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#wires line{stroke-linecap:round}
+#wires line.water{stroke:var(--b);stroke-width:8}
+#wires line.cable{stroke:var(--o);stroke-width:4;stroke-dasharray:8 6}
+#wires line.power{stroke:var(--r);stroke-width:3}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#7d8f82;font-size:1rem;pointer-events:none;text-align:center;padding:20px}
+.comp{position:absolute;background:#fff;border-radius:12px;box-shadow:0 0 0 2px var(--g),0 2px 6px rgba(0,0,0,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:.85rem;cursor:move;user-select:none;touch-action:none;overflow:visible}
+.comp.sel{box-shadow:0 0 0 3px #9fd3ae,0 0 0 5px var(--g),0 2px 6px rgba(0,0,0,.12)}
+.comp .ic{font-size:1.7rem;line-height:1}
+.comp .lbl{font-weight:600;color:var(--g2);padding:2px 4px 0}
+.comp .st{font-size:.75rem;color:var(--mut)}
+.comp .fill{position:absolute;left:8px;right:8px;bottom:8px;height:0;background:rgba(43,176,224,.55);border-radius:6px;transition:height 1.2s;pointer-events:none}
+.comp .trash{position:absolute;top:-10px;right:-10px;width:22px;height:22px;border-radius:50%;border:none;background:var(--r);color:#fff;cursor:pointer;font-size:11px;display:none;z-index:3;padding:0}
+.comp.sel .trash{display:block}
+.port{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #333;cursor:pointer;z-index:2}
+.port.water{background:var(--b)}
+.port.cable{background:var(--o)}
+.port.power{background:var(--r)}
+.port.pend{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(46,107,58,.35),0 0 0 1px #333}}
+.mid{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;border:2px solid #888;color:#444;font-size:10px;line-height:14px;text-align:center;cursor:pointer;z-index:4;padding:0}
+.ghost{position:fixed;pointer-events:none;z-index:50;transform:translate(-50%,-50%);background:#fff;border:2px solid var(--g);border-radius:10px;padding:6px 10px;font-size:.9rem;white-space:nowrap}
+.check{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #eef5ef;font-size:.88rem}
+.check b{width:18px;text-align:center;flex:none}
+.ok{color:#2e7d32}
+.no{color:#999}
+.msg{margin-top:10px;padding:10px;border-radius:10px;background:#eef8f1;color:var(--g2);font-size:.9rem;min-height:48px;line-height:1.4}
+.msg.err{background:#fdecec;color:#8a1f1f}
+.msg.good{background:#e7f8e9;color:#1d5c26}
+button.btn{padding:9px 14px;border-radius:8px;border:none;background:var(--g);color:#fff;font-weight:600;cursor:pointer;margin:4px 6px 0 0}
+button.btn:disabled{background:#aab9ae;cursor:not-allowed}
+button.btn.alt{background:#fff;color:var(--g);border:1px solid var(--g)}
+.cfg label{display:block;font-size:.9rem;margin:8px 0 4px}
+.cfg input[type=number],.cfg select{width:100%;padding:7px;border:1px solid #bcd3c2;border-radius:8px;font-size:.95rem}
+.hidden{display:none!important}
+.foot{max-width:1200px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="../">← Back to HappyRoots</a>
+  <h1>Connect your HappyRoots</h1>
+  <p>Drag the parts from the store onto the board. Click two matching points to join them. Switch everything on, set up the control module, and watch the water reach your plant.</p>
+</header>
+
+<div class="layout">
+  <div class="panel">
+    <h2>Store</h2>
+    <div id="store"></div>
+    <p style="font-size:.8rem;color:var(--mut);margin:4px 0 0">Drag a part onto the board, or click it to add it.</p>
+  </div>
+
+  <div>
+    <div id="canvas"><svg id="wires"></svg></div>
+    <div class="panel" style="margin-top:12px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center">
+        <button class="btn" id="startBtn" disabled>Start today's schedule</button>
+        <button class="btn alt" id="resetBtn">Clear the board</button>
+        <span id="pendingTxt" style="color:var(--mut);font-size:.9rem;margin-top:6px"></span>
+      </div>
+      <div id="cfgPanel" class="cfg hidden" style="margin-top:12px">
+        <h2>Control module: outlet 1</h2>
+        <label><input type="checkbox" id="cfgEnabled"> Outlet 1 on</label>
+        <label for="cfgStart">Start time</label>
+        <select id="cfgStart">
+          <option>06:00</option><option>07:00</option><option>18:00</option><option>19:00</option>
+        </select>
+        <label for="cfgSecs">Run for (seconds, 1 to 3600)</label>
+        <input type="number" id="cfgSecs" min="1" max="3600" value="5">
+        <div style="margin-top:8px"><button class="btn" id="cfgSave">Save settings</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Checklist</h2>
+    <div id="checks"></div>
+    <div id="msg" class="msg"></div>
+  </div>
+</div>
+
+<p class="foot">This is a learning simulation. On a real HappyRoots the control module runs your schedule by itself, and it keeps time when Wi-Fi is off.</p>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const canvas = document.getElementById('canvas');
+const MATCH = {
+  water: 'Tubing joins blue points.',
+  cable: 'The control cable joins orange points.',
+  power: 'Power joins red points.'
+};
+const DEFS = {
+  tap:      {label:'Water tap', icon:'🚰', desc:'Supply pipe. Click to turn on or off.', w:124, h:88,
+             ports:[{id:'out', kind:'water', x:124, y:44}]},
+  control:  {label:'HappyRoots Control module', short:'Control module', icon:'🎛️', desc:'Brain of the system. Click to set up.', w:180, h:108,
+             ports:[{id:'power', kind:'power', x:0, y:54}, {id:'cable', kind:'cable', x:90, y:108}]},
+  waterbox: {label:'Water box', icon:'💧', desc:'Opens and closes the water valve.', w:180, h:108,
+             ports:[{id:'cable', kind:'cable', x:90, y:0}, {id:'in', kind:'water', x:0, y:54}, {id:'out', kind:'water', x:180, y:54}]},
+  power:    {label:'Power supply', icon:'🔌', desc:'Click to switch on or off.', w:116, h:82,
+             ports:[{id:'out', kind:'power', x:116, y:41}]},
+  pot:      {label:'Plant pot', icon:'🪴', desc:'Your plant.', w:116, h:90,
+             ports:[{id:'in', kind:'water', x:58, y:0}]}
+};
+const STORE = ['tap', 'control', 'waterbox', 'power', 'pot'];
+
+let comps = [], conns = [], nextId = 1;
+let pending = null, selected = null, running = false, transient = null, cfgFor = null;
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const byType = t => comps.find(c => c.type === t) || null;
+const compById = id => comps.find(c => c.id === id) || null;
+const key = p => p.cid + '|' + p.pid;
+const portKind = (type, pid) => DEFS[type].ports.find(p => p.id === pid).kind;
+function portPos(p) {
+  const c = compById(p.cid);
+  if (!c) return null;
+  const d = DEFS[c.type].ports.find(x => x.id === p.pid);
+  return {x: c.x + d.x, y: c.y + d.y, kind: d.kind};
+}
+function portUsed(p) {
+  return conns.some(cn => (cn.a.cid === p.cid && cn.a.pid === p.pid) || (cn.b.cid === p.cid && cn.b.pid === p.pid));
+}
+function linked(a, pa, b, pb) {
+  return conns.some(cn =>
+    (cn.a.cid === a.id && cn.a.pid === pa && cn.b.cid === b.id && cn.b.pid === pb) ||
+    (cn.b.cid === a.id && cn.b.pid === pa && cn.a.cid === b.id && cn.a.pid === pb));
+}
+
+/* ---------- water path (breadth-first search over tubing) ---------- */
+function findPath(sc, spid, gc, gpid, valveOpen) {
+  const adj = new Map();
+  const add = (a, b) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); };
+  conns.forEach(cn => {
+    if (cn.kind !== 'water') return;
+    const a = key(cn.a), b = key(cn.b);
+    add(a, b); add(b, a);
+  });
+  if (valveOpen) comps.forEach(c => {
+    if (c.type !== 'waterbox') return;
+    const i = c.id + '|in', o = c.id + '|out';
+    add(i, o); add(o, i);
+  });
+  const start = sc.id + '|' + spid, goal = gc.id + '|' + gpid;
+  const prev = new Map([[start, null]]);
+  const queue = [start];
+  while (queue.length) {
+    const n = queue.shift();
+    if (n === goal) break;
+    (adj.get(n) || []).forEach(nb => {
+      if (!prev.has(nb)) { prev.set(nb, n); queue.push(nb); }
+    });
+  }
+  if (!prev.has(goal)) return null;
+  const path = [];
+  for (let n = goal; n !== null; n = prev.get(n)) path.unshift(n);
+  return path;
+}
+
+/* ---------- rules: what is connected and switched on ---------- */
+function evaluate() {
+  const t = byType('tap'), c = byType('control'), w = byType('waterbox'), p = byType('pot'), pw = byType('power');
+  const parts = !!(t && c && w && p && pw);
+  if (!parts) return {parts, tube:false, cable:false, power:false, config:false, tap:false, valve:false, ready:false};
+  const path = findPath(t, 'out', p, 'in', true);
+  const tube = !!path && path.includes(w.id + '|in');
+  const cable = linked(c, 'cable', w, 'cable');
+  const power = linked(pw, 'out', c, 'power') && pw.on;
+  const config = !!c.cfg.saved && c.cfg.enabled && c.cfg.secs >= 1 && c.cfg.secs <= 3600;
+  const tap = !!t.on;
+  const valve = cable && power && config;
+  const ready = tube && cable && power && config && tap;
+  return {parts, tube, cable, power, config, tap, valve, ready};
+}
+function stepsFor(r) {
+  const missing = STORE.filter(t => !byType(t)).map(t => DEFS[t].label);
+  return [
+    {ok:r.parts, text:'Add all five parts from the store',
+     hint:'Drag the missing parts onto the board: ' + missing.join(', ') + '.'},
+    {ok:r.tube, text:'Join the tap, water box and plant pot with tubing',
+     hint:'Click a blue point on one part, then a blue point on the next, to make a tube. The water has to pass through the water box.'},
+    {ok:r.cable, text:'Link the control module to the water box with the control cable',
+     hint:'Click an orange point on the control module, then the orange point on the water box.'},
+    {ok:r.power, text:'Connect the power supply to the control module and switch it on',
+     hint:'Join the red point on the power supply to the red point on the control module. Then click the power supply to switch it on.'},
+    {ok:r.config, text:'Set up outlet 1 on the control module and save',
+     hint:'Click the control module, tick Outlet 1 on, choose a start time and a run time, then press Save settings.'},
+    {ok:r.tap, text:'Turn the water tap on',
+     hint:'The water pipe is off. Click the water tap to turn it on.'}
+  ];
+}
+function statusText(c, r) {
+  if (c.type === 'tap') return c.on ? 'Water on' : 'Water off';
+  if (c.type === 'power') return c.on ? 'Power on' : 'Power off';
+  if (c.type === 'control') return (c.cfg.saved && c.cfg.enabled) ? 'Outlet 1 ready' : 'Not set up yet';
+  if (c.type === 'waterbox') return r.valve ? 'Valve open' : 'Valve closed';
+  if (c.type === 'pot') return c.watered ? 'Watered ✓' : 'Dry';
+  return '';
+}
+
+/* ---------- messages ---------- */
+function setMsg(text, cls, ms = 4000) {
+  transient = {text, cls, until: Date.now() + ms};
+  updateAll();
+  setTimeout(updateAll, ms + 50);
+}
+function guide(r, steps) {
+  if (running) return {text:'Water is flowing to your plant…', cls:''};
+  if (pending) return {text:'Now click a matching point on another part. Press Esc to cancel.', cls:''};
+  const next = steps.find(s => !s.ok);
+  if (next) return {text:next.hint, cls:''};
+  return {text:'Everything is connected. Press "Start today\'s schedule" to see the water.', cls:'good'};
+}
+function updateAll() {
+  const r = evaluate();
+  const steps = stepsFor(r);
+  $('checks').innerHTML = steps.map(s =>
+    `<div class="check"><b class="${s.ok ? 'ok' : 'no'}">${s.ok ? '✓' : '○'}</b><span>${s.text}</span></div>`).join('');
+  const g = guide(r, steps);
+  const t = (transient && Date.now() < transient.until) ? transient : g;
+  const m = $('msg');
+  m.textContent = t.text;
+  m.className = 'msg ' + (t.cls || '');
+  $('startBtn').disabled = !r.ready || running;
+  $('pendingTxt').textContent = pending ? 'Click a matching point (Esc to cancel)' : '';
+  updateCfg();
+}
+
+/* ---------- control module settings ---------- */
+function updateCfg() {
+  const c = selected ? compById(selected) : null;
+  const panel = $('cfgPanel');
+  if (!c || c.type !== 'control') { panel.classList.add('hidden'); cfgFor = null; return; }
+  panel.classList.remove('hidden');
+  if (cfgFor !== c.id) {
+    cfgFor = c.id;
+    $('cfgEnabled').checked = c.cfg.enabled;
+    $('cfgStart').value = c.cfg.start;
+    $('cfgSecs').value = c.cfg.secs;
+  }
+}
+$('cfgSave').onclick = () => {
+  const c = byType('control');
+  if (!c) return;
+  const secs = Math.round(Number($('cfgSecs').value));
+  if (!(secs >= 1 && secs <= 3600)) { setMsg('Run time must be between 1 and 3600 seconds.', 'err'); return; }
+  c.cfg = {enabled: $('cfgEnabled').checked, start: $('cfgStart').value, secs, saved: true};
+  setMsg(c.cfg.enabled ? 'Settings saved. Outlet 1 is ready.' : 'Settings saved. Tick "Outlet 1 on" to water the plant.',
+         c.cfg.enabled ? 'good' : '');
+  renderAll();
+};
+
+/* ---------- placing, moving and removing parts ---------- */
+function addComp(type, x, y) {
+  if (byType(type)) { setMsg(DEFS[type].label + ' is already on the board.', 'err'); return; }
+  const d = DEFS[type], W = canvas.clientWidth, H = canvas.clientHeight;
+  if (x == null) {
+    const n = comps.length;
+    x = 30 + (n % 3) * (d.w + 30);
+    y = 30 + Math.floor(n / 3) * (d.h + 40);
+  }
+  comps.push({id: nextId++, type, x: clamp(x, 0, W - d.w), y: clamp(y, 0, H - d.h),
+              on: false, cfg: {enabled:false, start:'06:00', secs:5, saved:false}, watered: false});
+  renderAll();
+}
+function removeComp(id) {
+  comps = comps.filter(c => c.id !== id);
+  conns = conns.filter(cn => cn.a.cid !== id && cn.b.cid !== id);
+  if (selected === id) selected = null;
+  if (pending && pending.cid === id) pending = null;
+  renderAll();
+}
+function renderStore() {
+  const st = $('store');
+  st.innerHTML = '';
+  STORE.forEach(type => {
+    const d = DEFS[type];
+    const on = !!byType(type);
+    const el = document.createElement('div');
+    el.className = 'item' + (on ? ' dim' : '');
+    el.innerHTML = `<span class="ic">${d.icon}</span><span>${d.label}<small>${on ? 'On the board' : d.desc}</small></span>`;
+    el.addEventListener('pointerdown', e => { if (!on) startStoreDrag(e, type); });
+    st.appendChild(el);
+  });
+  [['Tubing', 'Click a blue point on one part, then a blue point on another.'],
+   ['Control cable', 'Click an orange point on the control module, then the water box.']].forEach(([t, d]) => {
+    const el = document.createElement('div');
+    el.className = 'item info';
+    el.innerHTML = `<span class="ic">🔗</span><span>${t}<small>${d}</small></span>`;
+    st.appendChild(el);
+  });
+}
+let sdrag = null;
+function startStoreDrag(e, type) {
+  e.preventDefault();
+  sdrag = {type, sx: e.clientX, sy: e.clientY, moved: false, ghost: null};
+  window.addEventListener('pointermove', onStoreMove);
+  window.addEventListener('pointerup', onStoreUp, {once: true});
+}
+function onStoreMove(e) {
+  if (!sdrag) return;
+  if (!sdrag.moved && Math.hypot(e.clientX - sdrag.sx, e.clientY - sdrag.sy) > 6) {
+    sdrag.moved = true;
+    const g = document.createElement('div');
+    g.className = 'ghost';
+    g.textContent = DEFS[sdrag.type].icon + ' ' + DEFS[sdrag.type].label;
+    document.body.appendChild(g);
+    sdrag.ghost = g;
+  }
+  if (sdrag.ghost) { sdrag.ghost.style.left = e.clientX + 'px'; sdrag.ghost.style.top = e.clientY + 'px'; }
+}
+function onStoreUp(e) {
+  window.removeEventListener('pointermove', onStoreMove);
+  const d = sdrag;
+  sdrag = null;
+  if (!d) return;
+  if (d.ghost) d.ghost.remove();
+  if (!d.moved) { addComp(d.type, null, null); return; }
+  const r = canvas.getBoundingClientRect();
+  if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+    const dd = DEFS[d.type];
+    addComp(d.type, e.clientX - r.left - dd.w / 2, e.clientY - r.top - dd.h / 2);
+  }
+}
+let drag = null;
+function startCompDrag(e, c) {
+  if (e.target.classList.contains('port') || e.target.classList.contains('trash')) return;
+  e.preventDefault();
+  drag = {c, sx: e.clientX, sy: e.clientY, ox: c.x, oy: c.y, moved: false};
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragEnd, {once: true});
+}
+function onDragMove(e) {
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  const d = DEFS[drag.c.type];
+  drag.c.x = clamp(drag.ox + dx, 0, canvas.clientWidth - d.w);
+  drag.c.y = clamp(drag.oy + dy, 0, canvas.clientHeight - d.h);
+  const el = document.querySelector(`.comp[data-id="${drag.c.id}"]`);
+  if (el) { el.style.left = drag.c.x + 'px'; el.style.top = drag.c.y + 'px'; }
+  drawWires();
+}
+function onDragEnd() {
+  window.removeEventListener('pointermove', onDragMove);
+  const d = drag;
+  drag = null;
+  if (!d) return;
+  if (d.moved) { drawWires(); return; }
+  compClick(d.c);
+}
+function compClick(c) {
+  selected = c.id;
+  if (c.type === 'tap') {
+    c.on = !c.on;
+    setMsg(c.on ? 'Water tap turned on. Water can now reach the water box.' : 'Water tap turned off. The pipe is empty.', c.on ? 'good' : '');
+  }
+  if (c.type === 'power') {
+    c.on = !c.on;
+    setMsg(c.on ? 'Power is on.' : 'Power is off. The control module stops.', '');
+  }
+  renderAll();
+}
+
+/* ---------- ports and connections ---------- */
+function portClick(e, c, pid) {
+  e.stopPropagation();
+  const here = {cid: c.id, pid};
+  if (!pending) { pending = here; renderAll(); return; }
+  const from = pending;
+  pending = null;
+  if (from.cid === here.cid && from.pid === here.pid) { renderAll(); return; }
+  if (from.cid === here.cid) { setMsg('Connect two different parts.', 'err'); renderAll(); return; }
+  const A = compById(from.cid);
+  const kindA = portKind(A.type, from.pid), kindB = portKind(c.type, pid);
+  if (kindA !== kindB) { setMsg('That point does not match. ' + MATCH[kindA] + ' Pick a point of the same colour.', 'err'); renderAll(); return; }
+  if (portUsed(from) || portUsed(here)) { setMsg('That point is already linked. Click its ✕ to remove the link first.', 'err'); renderAll(); return; }
+  conns.push({a: from, b: here, kind: kindA});
+  setMsg('Connected.', 'good');
+  renderAll();
+}
+function drawWires() {
+  const svg = $('wires');
+  svg.innerHTML = '';
+  canvas.querySelectorAll('.mid').forEach(n => n.remove());
+  conns.forEach((cn, i) => {
+    const A = portPos(cn.a), B = portPos(cn.b);
+    if (!A || !B) return;
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', A.x); line.setAttribute('y1', A.y);
+    line.setAttribute('x2', B.x); line.setAttribute('y2', B.y);
+    line.setAttribute('class', cn.kind);
+    svg.appendChild(line);
+    const m = document.createElement('button');
+    m.className = 'mid';
+    m.textContent = '✕';
+    m.title = 'Remove this link';
+    m.style.left = ((A.x + B.x) / 2) + 'px';
+    m.style.top = ((A.y + B.y) / 2) + 'px';
+    m.onclick = () => { conns.splice(i, 1); setMsg('Link removed.', ''); renderAll(); };
+    canvas.appendChild(m);
+  });
+}
+
+/* ---------- drawing the board ---------- */
+function renderAll() {
+  canvas.querySelectorAll('.comp,.mid,.empty').forEach(n => n.remove());
+  const r = evaluate();
+  if (!comps.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = 'Drag the parts from the store onto this board to begin.';
+    canvas.appendChild(e);
+  }
+  comps.forEach(c => {
+    const d = DEFS[c.type];
+    const el = document.createElement('div');
+    el.className = 'comp' + (selected === c.id ? ' sel' : '');
+    el.dataset.id = c.id;
+    el.style.left = c.x + 'px';
+    el.style.top = c.y + 'px';
+    el.style.width = d.w + 'px';
+    el.style.height = d.h + 'px';
+    el.innerHTML = `<button class="trash" title="Remove this part">✕</button>` +
+      `<div class="fill" style="height:${c.type === 'pot' && c.watered ? '55%' : '0'}"></div>` +
+      `<div class="ic">${d.icon}</div><div class="lbl">${d.short || d.label}</div>` +
+      `<div class="st">${statusText(c, r)}</div>`;
+    const trash = el.querySelector('.trash');
+    trash.onpointerdown = e => e.stopPropagation();
+    trash.onclick = e => { e.stopPropagation(); removeComp(c.id); };
+    el.addEventListener('pointerdown', e => startCompDrag(e, c));
+    d.ports.forEach(p => {
+      const pe = document.createElement('div');
+      pe.className = 'port ' + p.kind + (pending && pending.cid === c.id && pending.pid === p.id ? ' pend' : '');
+      pe.style.left = p.x + 'px';
+      pe.style.top = p.y + 'px';
+      pe.onpointerdown = e => e.stopPropagation();
+      pe.onclick = e => portClick(e, c, p.id);
+      el.appendChild(pe);
+    });
+    canvas.appendChild(el);
+  });
+  drawWires();
+  renderStore();
+  updateAll();
+}
+
+/* ---------- running the schedule ---------- */
+function pointAt(pts, segs, dist) {
+  for (let i = 0; i < segs.length; i++) {
+    if (dist <= segs[i] || i === segs.length - 1) {
+      const f = segs[i] ? clamp(dist / segs[i], 0, 1) : 0;
+      return {x: pts[i].x + (pts[i + 1].x - pts[i].x) * f, y: pts[i].y + (pts[i + 1].y - pts[i].y) * f};
+    }
+    dist -= segs[i];
+  }
+  return pts[pts.length - 1];
+}
+function startWater() {
+  const r = evaluate();
+  if (!r.ready || running) return;
+  const path = findPath(byType('tap'), 'out', byType('pot'), 'in', true);
+  if (!path) { setMsg('Water cannot reach the pot. Check the tubing.', 'err'); return; }
+  const pts = path.map(k => {
+    const [cid, pid] = k.split('|');
+    const p = portPos({cid: Number(cid), pid});
+    return {x: p.x, y: p.y};
+  });
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) segs.push(Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y));
+  const total = segs.reduce((a, b) => a + b, 0);
+  running = true;
+  updateAll();
+  const g = document.createElementNS(NS, 'g');
+  $('wires').appendChild(g);
+  const dur = 3500, t0 = performance.now();
+  function frame(now) {
+    const t = Math.min(1, (now - t0) / dur);
+    g.innerHTML = '';
+    for (let k = 0; k < 6; k++) {
+      const tk = Math.max(0, t - k * 0.05);
+      const p = pointAt(pts, segs, tk * total);
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', 6);
+      c.setAttribute('fill', '#2bb0e0');
+      g.appendChild(c);
+    }
+    if (t < 1) { requestAnimationFrame(frame); return; }
+    g.remove();
+    running = false;
+    const pot = byType('pot');
+    if (pot) pot.watered = true;
+    setMsg('Your plant is watered! On a real HappyRoots this runs by itself on your schedule.', 'good', 12000);
+    renderAll();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- buttons, keys and start-up ---------- */
+$('startBtn').onclick = startWater;
+$('resetBtn').onclick = () => {
+  comps = []; conns = []; selected = null; pending = null; running = false; transient = null; cfgFor = null;
+  $('wires').innerHTML = '';
+  renderAll();
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && pending) { pending = null; renderAll(); return; }
+  const tag = document.activeElement ? document.activeElement.tagName : '';
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected && tag !== 'INPUT' && tag !== 'SELECT') removeComp(selected);
+});
+renderAll();
+</script>
+</body>
+</html>
